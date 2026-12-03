@@ -149,7 +149,7 @@ function renderEdit(){
     d.onclick=()=>{
       const ty=String(v.type||"").trim(), no=String(v.no||"").trim();
       const name=[ty,no?"#"+no:""].filter(Boolean).join(" ")||"řádek "+(idx+1);
-      if(!confirm("Opravdu chcete smazat vozidlo \""+name+"\"?\n\nSmazání se projeví až po kliknutí na \"Uložit změny\".")) return;
+      if(!confirm("Opravdu chcete smazat vozidlo „"+name+"“?\n\nSmazání se projeví až po kliknutí na „Uložit změny“.")) return;
       draft.splice(idx,1);renderEdit();
     };
     td.appendChild(d); tr.appendChild(td); rows.appendChild(tr);
