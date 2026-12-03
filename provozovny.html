@@ -123,9 +123,11 @@ window.addEventListener("cb-auth-change",sync);
 window.addEventListener("cb-edit-change",sync);
 window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue=""}});
 if(window.CB_API){
+  const fallback=box.innerHTML;
+  box.innerHTML='<p class="muted">Načítám provozovny…</p>';
   fetch(window.CB_API+"?action=depots").then(r=>r.json()).then(j=>{
     if(Array.isArray(j.rows)){list=j.rows.filter(r=>r.some(c=>String(c).trim())).map(toObj);loaded=true;render(list)}
-  }).catch(()=>{}).then(()=>{settled=true;sync()});
+  }).catch(()=>{}).then(()=>{if(!loaded)box.innerHTML=fallback;settled=true;sync()});
 }
 </script>
 </body>
