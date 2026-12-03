@@ -180,7 +180,7 @@ $("saveEdit").onclick=async function(){
   try{
     const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"save",token:a.token,rows:clean.map(v=>KEYS.map(k=>String(v[k]||"").trim()))})});
     const j=await r.json();
-    if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));draft=list.map(v=>({...v}));renderEdit();say("Uloženo.");flash("Změny byly uloženy.")}
+    if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));draft=list.map(v=>({...v}));renderEdit();say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
     else say("Uložení se nepovedlo.");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}

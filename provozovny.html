@@ -113,7 +113,7 @@ $("saveEdit").onclick=async function(){
   try{
     const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text])})});
     const j=await r.json();
-    if(j.ok){list=clean;draft=clone(list);renderEdit();say("Uloženo.");flash("Změny byly uloženy.")}
+    if(j.ok){list=clean;draft=clone(list);renderEdit();say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
     else say("Uložení se nepovedlo (je v Apps Scriptu nová verze skriptu?).");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
