@@ -23,7 +23,12 @@
   <section class="block">
     <h1 class="page-title">Provozovny</h1>
     <p>Aktuálně provozujeme linky náhradní autobusové dopravy v okolí České Lípy a Mělníka. Do budoucna plánujeme zahájení provozu na lince PID 370 a linkách v okolí Kameniště a Hanušova.</p>
-    <div class="cards">
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div class="edit-bar" id="editbar" hidden>
+      <strong>Editační režim</strong><span id="editmsg" role="status"></span>
+      <div class="edit-actions"><button type="button" class="btn" id="addRow">+ Přidat provozovnu</button><button type="button" class="btn" id="cancelEdit">Zahodit změny</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
+    </div>
+    <div class="cards" id="cards">
       <article class="card">
         <h2>NAD</h2>
         <p>Oblast: Česká Lípa – Doksy, Mělník – Štětí</p>
@@ -40,5 +45,88 @@
   </div>
   <div class="foot-bottom"><div class="wrap"><p>ConnectBus – Vaše cesta, naše starost</p></div></div>
 </footer>
+<script>
+// Provozovny se čtou z listu „Provozovny“ v Google tabulce (přes CB_API v app.js).
+// Dokud se nenačtou (nebo když načtení selže), zůstává zobrazený výchozí obsah výše.
+const $=id=>document.getElementById(id);
+const box=$("cards"), bar=$("editbar"), emsg=$("editmsg"), notice=$("notice");
+let list=[], loaded=false, settled=false, editing=false, draft=[], warned=false;
+const toObj=r=>({name:String(r[0]||"").trim(),text:String(r[1]||"")});
+const clone=l=>l.map(v=>({...v}));
+const auth=()=>window.cbAuth&&window.cbAuth.get();
+const wantEdit=()=>!!auth()&&window.cbAuth.editing();
+const dirty=()=>editing&&JSON.stringify(draft)!==JSON.stringify(list);
+const say=t=>{emsg.textContent=t};
+function flash(t){notice.textContent=t;notice.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{notice.hidden=true},6000)}
+window.cbCanLeaveEdit=()=>!dirty()||confirm("Zahodit neuložené změny?");
+
+function render(l){
+  box.innerHTML=""; box.classList.remove("editing");
+  if(!l.length){const p=document.createElement("p");p.textContent="Zatím žádné provozovny.";box.appendChild(p);return}
+  l.forEach(d=>{
+    const a=document.createElement("article"); a.className="card";
+    const h=document.createElement("h2"); h.textContent=d.name; a.appendChild(h);
+    d.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).forEach(s=>{const p=document.createElement("p");p.textContent=s;a.appendChild(p)});
+    box.appendChild(a);
+  });
+}
+function renderEdit(){
+  box.innerHTML=""; box.classList.add("editing");
+  draft.forEach((d,idx)=>{
+    const a=document.createElement("article"); a.className="card card-edit";
+    const row=document.createElement("div"); row.className="card-row";
+    const n=document.createElement("input"); n.type="text"; n.maxLength=100; n.value=d.name; n.placeholder="Název provozovny";
+    n.setAttribute("aria-label","Název provozovny, "+(idx+1)); n.addEventListener("input",()=>{draft[idx].name=n.value});
+    const del=document.createElement("button"); del.type="button"; del.className="del"; del.textContent="✕";
+    del.title="Smazat provozovnu"; del.setAttribute("aria-label","Smazat provozovnu "+(idx+1));
+    del.onclick=()=>{
+      const nm=String(draft[idx].name||"").trim()||"provozovna "+(idx+1);
+      if(!confirm("Opravdu chcete smazat provozovnu „"+nm+"“?\n\nSmazání se projeví až po kliknutí na „Uložit změny“.")) return;
+      draft.splice(idx,1); renderEdit();
+    };
+    row.appendChild(n); row.appendChild(del);
+    const tx=document.createElement("textarea"); tx.rows=4; tx.maxLength=1000; tx.value=d.text; tx.placeholder="Krátký text (každý řádek se zobrazí zvlášť)";
+    tx.setAttribute("aria-label","Krátký text, "+(idx+1)); tx.addEventListener("input",()=>{draft[idx].text=tx.value});
+    a.appendChild(row); a.appendChild(tx); box.appendChild(a);
+  });
+}
+function enterEdit(){
+  if(editing||!loaded||!wantEdit()) return;
+  editing=true; draft=clone(list); bar.hidden=false; say(""); renderEdit();
+}
+function exitEdit(){ editing=false; bar.hidden=true; render(list); }
+function sync(){
+  if(wantEdit()){
+    if(loaded) enterEdit();
+    else if(settled&&!warned){warned=true;flash("Editace provozoven zatím není dostupná – data se nenačetla (zkontrolujte, zda je v Apps Scriptu nová verze skriptu).")}
+  } else if(editing) exitEdit();
+}
+$("addRow").onclick=()=>{draft.push({name:"",text:""});renderEdit();const l=box.lastElementChild.querySelector("input");if(l)l.focus()};
+$("cancelEdit").onclick=()=>{
+  if(dirty()&&!confirm("Zahodit neuložené změny?")) return;
+  draft=clone(list); renderEdit(); say("Změny zahozeny.");
+};
+$("saveEdit").onclick=async function(){
+  const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
+  const clean=draft.map(d=>({name:d.name.trim(),text:d.text.trim()})).filter(d=>d.name||d.text);
+  const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
+  try{
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text])})});
+    const j=await r.json();
+    if(j.ok){list=clean;draft=clone(list);renderEdit();say("Uloženo.");flash("Změny byly uloženy.")}
+    else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
+    else say("Uložení se nepovedlo (je v Apps Scriptu nová verze skriptu?).");
+  }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
+  btns.forEach(b=>b.disabled=false);
+};
+window.addEventListener("cb-auth-change",sync);
+window.addEventListener("cb-edit-change",sync);
+window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue=""}});
+if(window.CB_API){
+  fetch(window.CB_API+"?action=depots").then(r=>r.json()).then(j=>{
+    if(Array.isArray(j.rows)){list=j.rows.filter(r=>r.some(c=>String(c).trim())).map(toObj);loaded=true;render(list)}
+  }).catch(()=>{}).then(()=>{settled=true;sync()});
+}
+</script>
 </body>
 </html>

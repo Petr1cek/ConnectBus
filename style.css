@@ -155,3 +155,11 @@ header.top nav a:first-child{margin-left:0}
   header.top nav{order:3;width:100%;justify-content:space-between}
   header.top nav a{margin-left:0}
 }
+.cards.editing{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card-edit{display:flex;flex-direction:column;gap:10px}
+.card-row{display:flex;gap:8px;align-items:center}
+.card-edit input,.card-edit textarea{font:500 .95rem Montserrat,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+.card-edit input{font-weight:800;font-size:1.1rem}
+.card-edit textarea{resize:vertical;line-height:1.4}
+.card-edit input:focus-visible,.card-edit textarea:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
+.card-row .del{flex:none}
