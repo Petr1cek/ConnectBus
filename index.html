@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#1f3154">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ConnectBus, a. s.</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js"></script>
+</head>
+<body id="top">
+<header class="top">
+  <div class="wrap">
+    <a class="logo-link" href="#top" aria-label="ConnectBus – úvodní stránka"><img class="logo" src="logo.png" alt="ConnectBus" width="640" height="169"></a>
+    <nav aria-label="Hlavní navigace"><a href="#vozidla">Vozový park</a><a href="#provozovny">Provozovny</a><a href="#o-nas">O nás</a><button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Přepnout na tmavý režim" title="Přepnout na tmavý režim"></button></nav>
+  </div>
+</header>
+<div class="main"><div class="wrap">
+  <section class="hero">
+    <h1>ConnectBus, a. s.</h1>
+    <p>Jsme ConnectBus, virtuální dopravní podnik v OMSI 2.</p>
+  </section>
+
+  <section class="slider" id="slider" aria-roledescription="carousel" aria-label="Fotografie ConnectBus">
+    <div class="slides" id="slides"></div>
+    <button type="button" class="s-btn prev" id="s-prev" aria-label="Předchozí snímek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="s-btn next" id="s-next" aria-label="Další snímek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <section class="fleet" id="vozidla">
+    <div class="fleet-head">
+      <h2>Vozový park</h2>
+    </div>
+    <div class="table">
+      <table>
+        <thead><tr><th>Typ vozidla</th><th>Evidenční číslo</th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="provozovny">
+    <h2>Provozovny</h2>
+    <p>Aktuálně provozujeme linky náhradní autobusové dopravy v okolí České Lípy a Mělníka. Do budoucna plánujeme zahájení provozu na lince PID 370 a linkách v okolí Kameniště a Hanušova.</p>
+    <div class="cards">
+      <article class="card">
+        <h3>NAD</h3>
+        <p>Oblast: Česká Lípa – Doksy, Mělník – Štětí</p>
+        <p>Linky: XL4, XR22, XS32, XR23</p>
+        <p>Počet vozidel: zatím 4</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="o-nas">
+    <h2>O nás</h2>
+    <p>Detailní informace týkající se společnosti budou doplněny.</p>
+  </section>
+</div></div>
+<footer><div class="wrap">ConnectBus – Vaše cesta, naše starost</div></footer>
+<script>
+
+// === NASTAVENÍ ===
+// Vložte odkaz na zveřejněnou Google tabulku (Soubor → Sdílet → Publikovat na webu → CSV).
+// Dokud se tabulka nenačte (nebo když se načtení nepovede), zobrazuje se text „Načítám vozový park…“.
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRVfLDTPvU-ArRWUoXE6uFCG_75DnlF0dqZJmXYOaQPt3lEXQne0fCu9NS3FLg92exwGyucRpri3yqm/pub?gid=358848920&single=true&output=csv";
+
+const rows = document.getElementById("rows");
+function parseCSV(s){
+  const out=[]; let row=[], f="", q=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q){ if(c==='"'){ if(s[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
+    else if(c==='"') q=true;
+    else if(c===","){row.push(f);f=""}
+    else if(c==="\n"){row.push(f);out.push(row);row=[];f=""}
+    else if(c!=="\r") f+=c;
+  }
+  if(f!==""||row.length){row.push(f);out.push(row)}
+  return out;
+}
+const STATES={
+  "provozní":{cls:"s-ok",label:"Provozní"},
+  "odstaven":{cls:"s-off",label:"Odstaven"},
+  "dočasně odstaven":{cls:"s-temp",label:"Dočasně odstaven"},
+  "dosud nezařazen":{cls:"s-new",label:"Dosud nezařazen"},
+  "v dílně":{cls:"s-shop",label:"V dílně"},
+  "muzejní":{cls:"s-museum",label:"Muzejní"}
+};
+function render(list){
+  rows.innerHTML="";
+  list.forEach(v=>{
+    const tr=document.createElement("tr");
+    [v.type,v.no,v.plate,v.year,v.depot,v.paint,v.state,v.note].forEach((x,i)=>{
+      const td=document.createElement("td");
+      const val=String(x==null?"":x).trim();
+      if(!val){td.textContent="–";td.className="empty";tr.appendChild(td);return}
+      if(i===1) td.className="num";
+      if(i===6){
+        const st=STATES[val.toLowerCase()];
+        const s=document.createElement("span");
+        s.className="tag "+(st?st.cls:"s-other");
+        s.textContent=st?st.label:val; td.appendChild(s);
+      } else td.textContent=val;
+      tr.appendChild(td);
+    });
+    rows.appendChild(tr);
+  });
+}
+rows.innerHTML='<tr><td colspan="8" class="empty">Načítám vozový park…</td></tr>';
+if(SHEET_CSV_URL){
+  fetch(SHEET_CSV_URL).then(r=>{if(!r.ok)throw 0;return r.text()}).then(txt=>{
+    const list=parseCSV(txt).slice(1)
+      .filter(r=>r.some(c=>c.trim()))
+      .map(r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""}));
+    if(list.length) render(list);
+  }).catch(()=>{});
+}
+</script>
+<script>
+// === GALERIE ===
+// Přidejte fotografie do složky img/ vedle index.html a vypište je sem, např.:
+//   {src:"img/autobus1.jpg", alt:"Iveco Crossway na lince XR22"},
+// Když je seznam prázdný, zobrazí se zástupné snímky.
+const SLIDES = [
+  {src:"img/autobus1.jpg", alt:"Žlutý Iveco Crossway (7H2 3122) na lince XR23 do Štětí"},
+  {src:"img/autobus2.jpg", alt:"Bílý Iveco Crossway (5AZ 3817) v náhradní dopravě"},
+  {src:"img/autobus3.jpg", alt:"Bílý Iveco Crossway (5AZ 3817) na manipulační jízdě u zastávky"},
+  {src:"img/autobus4.jpg", alt:"SOR CN 12 (5SE 3418) na zastávce"},
+  {src:"img/autobus5.jpg", alt:"SOR CN 12 na lince XS32 a žlutý Iveco Crossway ve městě"},
+  {src:"img/autobus6.jpg", alt:"Irisbus Crossway LE 12M (4SR 8290) na lince XL4 do České Lípy"},
+  {src:"img/autobus7.jpg", alt:"Iveco Crossway a Irisbus Crossway LE na odstavné ploše"}
+];
+const AUTOPLAY_MS = 5000;
+
+(function(){
+  const box=document.getElementById("slides"), dots=document.getElementById("dots"), root=document.getElementById("slider");
+  const list=SLIDES.length?SLIDES:[
+    {ph:"Sem přijde první fotografie"},{ph:"Sem přijde druhá fotografie"},{ph:"Sem přijde třetí fotografie"}
+  ];
+  const els=[],dotEls=[];let cur=0,timer=null;
+  list.forEach((s,i)=>{
+    const d=document.createElement("div"); d.className="slide"; d.setAttribute("role","group");
+    d.setAttribute("aria-roledescription","snímek"); d.setAttribute("aria-label",(i+1)+" z "+list.length);
+    if(s.src){const im=document.createElement("img");im.src=s.src;im.alt=s.alt||"";if(i>0)im.loading="lazy";d.appendChild(im)}
+    else{d.classList.add("ph");d.textContent=s.ph}
+    box.appendChild(d); els.push(d);
+    const b=document.createElement("button"); b.type="button"; b.className="dot";
+    b.setAttribute("aria-label","Přejít na snímek "+(i+1)); b.onclick=()=>{go(i);restart()};
+    dots.appendChild(b); dotEls.push(b);
+  });
+  function go(n){
+    cur=(n+list.length)%list.length;
+    els.forEach((e,i)=>{e.classList.toggle("on",i===cur);e.setAttribute("aria-hidden",i===cur?"false":"true")});
+    dotEls.forEach((e,i)=>e.setAttribute("aria-current",i===cur?"true":"false"));
+  }
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  function start(){if(!reduced&&list.length>1&&!timer)timer=setInterval(()=>go(cur+1),AUTOPLAY_MS)}
+  function restart(){stop();start()}
+  document.getElementById("s-prev").onclick=()=>{go(cur-1);restart()};
+  document.getElementById("s-next").onclick=()=>{go(cur+1);restart()};
+  root.addEventListener("mouseenter",stop); root.addEventListener("mouseleave",start);
+  root.addEventListener("focusin",stop); root.addEventListener("focusout",start);
+  let x0=null;
+  root.addEventListener("touchstart",e=>{x0=e.touches[0].clientX;stop()},{passive:true});
+  root.addEventListener("touchend",e=>{
+    if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(cur+(dx<0?1:-1))}
+    x0=null;start();
+  });
+  if(list.length<2){document.getElementById("s-prev").hidden=true;document.getElementById("s-next").hidden=true;dots.hidden=true}
+  go(0); start();
+})();
+</script>
+</body>
+</html>
