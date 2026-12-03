@@ -22,7 +22,7 @@ document.addEventListener("DOMContentLoaded",function(){
     get:read,
     clear(silent){try{sessionStorage.removeItem(KEY)}catch(e){} paintLogin(); if(!silent)window.dispatchEvent(new Event("cb-auth-change"))},
     // Stav editace (pamatuje se napříč stránkami, dokud trvá přihlášení v tomto okně prohlížeče)
-    editing(){try{return !!read()&&sessionStorage.getItem("cb-edit")!=="0"}catch(e){return false}},
+    editing(){try{return !!read()&&sessionStorage.getItem("cb-edit")==="1"}catch(e){return false}},
     setEditing(v){
       if(!v&&window.cbCanLeaveEdit&&!window.cbCanLeaveEdit()) return;
       try{sessionStorage.setItem("cb-edit",v?"1":"0")}catch(e){}
@@ -77,10 +77,9 @@ document.addEventListener("DOMContentLoaded",function(){
       const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"login",user:form.u.value,pass:form.p.value})});
       const j=await r.json();
       if(j.ok){
-        try{sessionStorage.setItem(KEY,JSON.stringify({user:j.user,token:j.token}));sessionStorage.setItem("cb-edit","1")}catch(_){}
+        try{sessionStorage.setItem(KEY,JSON.stringify({user:j.user,token:j.token}));sessionStorage.setItem("cb-edit","0")}catch(_){}
         dlg.close(); paintLogin();
-        if(/vozovy-park(\.html)?$/.test(location.pathname))window.dispatchEvent(new Event("cb-auth-change"));
-        else location.href="vozovy-park.html";
+        window.dispatchEvent(new Event("cb-auth-change"));
       } else msg.textContent=j.error==="locked"?"Příliš mnoho pokusů, zkuste to za 10 minut.":"Nesprávné jméno nebo heslo.";
     }catch(err){msg.textContent="Spojení se nepovedlo, zkuste to znovu."}
     btn.disabled=false;
