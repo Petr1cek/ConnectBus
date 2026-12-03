@@ -24,7 +24,7 @@
     <h1 class="page-title">Vozový park</h1>
     <p class="notice" id="notice" role="status" hidden></p>
     <div class="edit-bar" id="editbar" hidden>
-      <strong>Je zapnut režim editace seznamu vozů</strong><span id="editmsg" role="status">Upravte údaje přímo v tabulce a uložte změny.</span>
+      <strong>Editační režim</strong><span id="editmsg" role="status"></span>
       <div class="edit-actions"><button type="button" class="btn" id="addRow">+ Přidat vozidlo</button><button type="button" class="btn" id="cancelEdit">Zahodit změny</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
     </div>
     <div class="table" id="tablebox">
@@ -159,7 +159,7 @@ function enterEdit(){
   editing=true; draft=list.map(v=>({...v}));
   const th=document.createElement("th"); th.id="th-act"; th.innerHTML='<span class="sr">Akce</span>'; headRow.appendChild(th);
   box.classList.add("editing"); bar.hidden=false;
-  say("Upravte údaje přímo v tabulce a uložte změny. Editaci vypnete ikonou tužky v hlavičce.");
+  say("");
   renderEdit();
 }
 function exitEdit(){
