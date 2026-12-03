@@ -143,7 +143,11 @@ const AUTOPLAY_MS = 5000;
   const list=SLIDES.length?SLIDES:[
     {ph:"Sem přijde první fotografie"},{ph:"Sem přijde druhá fotografie"},{ph:"Sem přijde třetí fotografie"}
   ];
-  const els=[],dotEls=[];let cur=0,timer=null;
+  const els=[],dotEls=[],fills=[];let cur=0;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const auto=!reduced&&list.length>1;
+  root.style.setProperty("--ap",AUTOPLAY_MS+"ms");
+  if(!auto) root.classList.add("static");
   list.forEach((s,i)=>{
     const d=document.createElement("div"); d.className="slide"; d.setAttribute("role","group");
     d.setAttribute("aria-roledescription","snímek"); d.setAttribute("aria-label",(i+1)+" z "+list.length);
@@ -151,30 +155,32 @@ const AUTOPLAY_MS = 5000;
     else{d.classList.add("ph");d.textContent=s.ph}
     box.appendChild(d); els.push(d);
     const b=document.createElement("button"); b.type="button"; b.className="dot";
-    b.setAttribute("aria-label","Přejít na snímek "+(i+1)); b.onclick=()=>{go(i);restart()};
-    dots.appendChild(b); dotEls.push(b);
+    b.setAttribute("aria-label","Přejít na snímek "+(i+1)); b.onclick=()=>go(i);
+    const f=document.createElement("span"); f.className="fill"; b.appendChild(f);
+    f.addEventListener("animationend",()=>{if(i===cur)go(cur+1)});
+    dots.appendChild(b); dotEls.push(b); fills.push(f);
   });
   function go(n){
     cur=(n+list.length)%list.length;
     els.forEach((e,i)=>{e.classList.toggle("on",i===cur);e.setAttribute("aria-hidden",i===cur?"false":"true")});
     dotEls.forEach((e,i)=>e.setAttribute("aria-current",i===cur?"true":"false"));
+    // znovu spustí plnění čárky (i při kliknutí na už aktivní tečku)
+    const f=fills[cur]; f.style.animation="none"; void f.offsetWidth; f.style.animation="";
   }
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function stop(){if(timer){clearInterval(timer);timer=null}}
-  function start(){if(!reduced&&list.length>1&&!timer)timer=setInterval(()=>go(cur+1),AUTOPLAY_MS)}
-  function restart(){stop();start()}
-  document.getElementById("s-prev").onclick=()=>{go(cur-1);restart()};
-  document.getElementById("s-next").onclick=()=>{go(cur+1);restart()};
-  root.addEventListener("mouseenter",stop); root.addEventListener("mouseleave",start);
-  root.addEventListener("focusin",stop); root.addEventListener("focusout",start);
+  function pause(){root.classList.add("paused")}
+  function resume(){root.classList.remove("paused")}
+  document.getElementById("s-prev").onclick=()=>go(cur-1);
+  document.getElementById("s-next").onclick=()=>go(cur+1);
+  root.addEventListener("mouseenter",pause); root.addEventListener("mouseleave",resume);
+  root.addEventListener("focusin",pause); root.addEventListener("focusout",resume);
   let x0=null;
-  root.addEventListener("touchstart",e=>{x0=e.touches[0].clientX;stop()},{passive:true});
+  root.addEventListener("touchstart",e=>{x0=e.touches[0].clientX;pause()},{passive:true});
   root.addEventListener("touchend",e=>{
     if(x0!==null){const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)go(cur+(dx<0?1:-1))}
-    x0=null;start();
+    x0=null;resume();
   });
   if(list.length<2){document.getElementById("s-prev").hidden=true;document.getElementById("s-next").hidden=true;dots.hidden=true}
-  go(0); start();
+  go(0);
 })();
 </script>
 </body>

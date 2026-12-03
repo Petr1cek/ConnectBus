@@ -67,13 +67,18 @@ nav{flex-wrap:wrap;justify-content:flex-end}
 .slide.on{opacity:1;visibility:visible}
 .slide img{width:100%;height:100%;object-fit:cover;display:block}
 .slide.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 60px;font-weight:700;font-size:clamp(1.1rem,3vw,1.8rem);color:#fff;background:linear-gradient(135deg,#1f3154 0%,#2a4577 100%)}
-.s-btn{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.8);background:rgba(31,49,84,.65);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.s-btn svg{width:22px;height:22px}
-.s-btn:hover{background:var(--navy);border-color:var(--yellow)}
+.s-btn{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:0;background:rgba(31,49,84,.35);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;opacity:.6;transition:opacity .2s ease,background .2s ease}
+.s-btn svg{width:18px;height:18px}
+.s-btn:hover,.s-btn:focus-visible{opacity:1;background:rgba(31,49,84,.8)}
 .s-btn:focus-visible,.dot:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
-.s-btn.prev{left:14px}.s-btn.next{right:14px}
+.s-btn.prev{left:12px}.s-btn.next{right:12px}
 .dots{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:10px}
-.dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;background:rgba(31,49,84,.55);padding:0;cursor:pointer}
-.dot[aria-current="true"]{background:var(--yellow);border-color:var(--yellow)}
+.dot{position:relative;overflow:hidden;width:12px;height:12px;border-radius:999px;border:2px solid #fff;background:rgba(31,49,84,.55);padding:0;cursor:pointer;transition:width .3s ease}
+.dot[aria-current="true"]{width:44px}
+.dot .fill{position:absolute;inset:0;background:var(--yellow);transform:scaleX(0);transform-origin:left center}
+.dot[aria-current="true"] .fill{animation:dotfill var(--ap,5000ms) linear forwards}
+.slider.paused .dot[aria-current="true"] .fill{animation-play-state:paused}
+.slider.static .dot[aria-current="true"] .fill{animation:none;transform:scaleX(1)}
+@keyframes dotfill{to{transform:scaleX(1)}}
 @media (max-width:600px){.slider{height:68vw;min-height:220px}.s-btn{width:36px;height:36px}.s-btn.prev{left:8px}.s-btn.next{right:8px}}
-@media (prefers-reduced-motion:reduce){.slide{transition:none}}
+@media (prefers-reduced-motion:reduce){.slide,.dot,.s-btn{transition:none}}
