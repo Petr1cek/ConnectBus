@@ -93,10 +93,11 @@ nav a[aria-current="page"]{text-decoration:underline;text-decoration-color:var(-
   html{scroll-padding-top:100px}
 }
 .foot-title{font-size:1rem;margin:0 0 10px;font-weight:700}
-.foot-nav{justify-content:flex-start;gap:8px 22px}
+.foot-nav{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;gap:8px}
 .foot-nav a{font-weight:500}
-.foot-bottom{margin-top:22px;border-top:1px solid var(--yellow);padding:14px 0 calc(16px + env(safe-area-inset-bottom,0px))}
+.foot-bottom{margin-top:22px;border-top:3px solid var(--yellow);padding:14px 0 calc(16px + env(safe-area-inset-bottom,0px))}
 .foot-bottom p{margin:0;font-weight:600}
 header.top nav a,.foot-nav a,.theme{transform-origin:center;transition:transform .2s ease,border-color .2s ease}
 header.top nav a:hover,header.top nav a:focus-visible,.foot-nav a:hover,.foot-nav a:focus-visible,.theme:hover,.theme:focus-visible{transform:scale(1.05)}
 @media (prefers-reduced-motion:reduce){header.top nav a,.foot-nav a,.theme{transition:none}}
+.foot-nav a{transform-origin:left center}
