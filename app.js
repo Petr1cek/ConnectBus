@@ -1,3 +1,5 @@
+// Adresa Apps Script webové aplikace pro přihlášení a ukládání (viz apps-script/NAVOD.md). Prázdné = přihlášení vypnuto.
+window.CB_API="";
 try{if(localStorage.getItem("cb-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}
 document.addEventListener("DOMContentLoaded",function(){
   const root=document.documentElement, tb=document.getElementById("theme");
@@ -12,4 +14,56 @@ document.addEventListener("DOMContentLoaded",function(){
     paint();
   };
   paint();
+
+  // ===== Přihlášení =====
+  const KEY="cb-auth";
+  const read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||"null")}catch(e){return null}};
+  window.cbAuth={
+    get:read,
+    clear(silent){try{sessionStorage.removeItem(KEY)}catch(e){} paintLogin(); if(!silent)window.dispatchEvent(new Event("cb-auth-change"))}
+  };
+  const USER='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-4 4-6 7.500-6s6.300 2 7.500 6"/></svg>';
+  const OUT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5H5.500a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H9"/><path d="M15 8l4 4-4 4M19 12H9.500"/></svg>';
+  const lb=document.createElement("button");
+  lb.type="button"; lb.className="theme login"; lb.id="login";
+  tb.after(lb);
+  function paintLogin(){
+    const s=read(), l=s?"Odhlásit se (přihlášen: "+s.user+")":"Přihlásit se";
+    lb.innerHTML=s?OUT:USER; lb.setAttribute("aria-label",l); lb.title=l; lb.classList.toggle("on",!!s);
+  }
+  paintLogin();
+
+  const dlg=document.createElement("dialog");
+  dlg.className="login-dlg"; dlg.setAttribute("aria-labelledby","login-h");
+  dlg.innerHTML='<form id="login-form" novalidate><h2 id="login-h">Přihlášení</h2>'
+    +'<label>Přihlašovací jméno<input name="u" autocomplete="username" required></label>'
+    +'<label>Heslo<input name="p" type="password" autocomplete="current-password" required></label>'
+    +'<p class="login-msg" role="alert"></p>'
+    +'<div class="login-btns"><button type="button" class="btn ghost" data-x>Zrušit</button><button type="submit" class="btn primary">Přihlásit se</button></div></form>';
+  document.body.appendChild(dlg);
+  const form=dlg.querySelector("form"), msg=dlg.querySelector(".login-msg");
+  dlg.querySelector("[data-x]").onclick=()=>dlg.close();
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
+  lb.onclick=function(){
+    if(read()){window.cbAuth.clear();return}
+    msg.textContent=window.CB_API?"":"Přihlášení zatím není zprovozněno (chybí adresa serveru).";
+    form.reset(); dlg.showModal(); form.u.focus();
+  };
+  form.onsubmit=async function(e){
+    e.preventDefault();
+    if(!window.CB_API){return}
+    if(!form.u.value.trim()||!form.p.value){msg.textContent="Vyplňte jméno i heslo.";return}
+    const btn=form.querySelector(".primary"); btn.disabled=true; msg.textContent="Přihlašuji…";
+    try{
+      const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"login",user:form.u.value,pass:form.p.value})});
+      const j=await r.json();
+      if(j.ok){
+        try{sessionStorage.setItem(KEY,JSON.stringify({user:j.user,token:j.token}))}catch(_){}
+        dlg.close(); paintLogin();
+        if(/vozovy-park(\.html)?$/.test(location.pathname))window.dispatchEvent(new Event("cb-auth-change"));
+        else location.href="vozovy-park.html";
+      } else msg.textContent=j.error==="locked"?"Příliš mnoho pokusů, zkuste to za 10 minut.":"Nesprávné jméno nebo heslo.";
+    }catch(err){msg.textContent="Spojení se nepovedlo, zkuste to znovu."}
+    btn.disabled=false;
+  };
 });

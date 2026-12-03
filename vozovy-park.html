@@ -22,7 +22,12 @@
 <div class="main"><div class="wrap">
   <section class="fleet">
     <h1 class="page-title">Vozový park</h1>
-    <div class="table">
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div class="edit-bar" id="editbar" hidden>
+      <strong>Editační režim</strong><span id="editmsg" role="status">Upravte údaje přímo v tabulce a uložte změny.</span>
+      <div class="edit-actions"><button type="button" class="btn" id="addRow">+ Přidat vozidlo</button><button type="button" class="btn" id="cancelEdit">Zrušit</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
+    </div>
+    <div class="table" id="tablebox">
       <table>
         <thead><tr><th>Typ vozidla</th><th><button type="button" class="has-tip" aria-describedby="tip-ev">Evidenční číslo</button><span class="tip" id="tip-ev" role="tooltip"><span>Ev. č. 71xx – linky NAD</span><span>Ev. č. 73xx – linky PID</span></span></th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
         <tbody id="rows"></tbody>
@@ -38,10 +43,9 @@
   <div class="foot-bottom"><div class="wrap"><p>ConnectBus – Vaše cesta, naše starost</p></div></div>
 </footer>
 <script>
-
 // === NASTAVENÍ ===
-// Vložte odkaz na zveřejněnou Google tabulku (Soubor → Sdílet → Publikovat na webu → CSV).
-// Dokud se tabulka nenačte (nebo když se načtení nepovede), zobrazuje se text „Načítám vozový park…“.
+// Záložní zdroj dat: zveřejněná Google tabulka (Soubor → Sdílet → Publikovat na webu → CSV).
+// Pokud je v app.js nastaveno CB_API, data se čtou přímo odtud (bez zpoždění) a je dostupný editační režim.
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRVfLDTPvU-ArRWUoXE6uFCG_75DnlF0dqZJmXYOaQPt3lEXQne0fCu9NS3FLg92exwGyucRpri3yqm/pub?gid=358848920&single=true&output=csv";
 
 const rows = document.getElementById("rows");
@@ -66,13 +70,19 @@ const STATES={
   "v dílně":{cls:"s-shop",label:"V dílně"},
   "muzejní":{cls:"s-museum",label:"Muzejní"}
 };
-function render(list){
+const KEYS=["type","no","plate","year","depot","paint","state","note"];
+const NAMES=["Typ vozidla","Evidenční číslo","SPZ","Rok výroby","Provozovna","Nátěr","Stav","Poznámky"];
+const toObj=r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""});
+let list=[], loaded=false, editing=false, draft=[];
+
+function render(l){
   rows.innerHTML="";
-  list.forEach(v=>{
+  if(!l.length){rows.innerHTML='<tr><td colspan="8" class="empty">Zatím žádná vozidla.</td></tr>';return}
+  l.forEach(v=>{
     const tr=document.createElement("tr");
-    [v.type,v.no,v.plate,v.year,v.depot,v.paint,v.state,v.note].forEach((x,i)=>{
+    KEYS.forEach((k,i)=>{
       const td=document.createElement("td");
-      const val=String(x==null?"":x).trim();
+      const val=String(v[k]==null?"":v[k]).trim();
       if(!val){td.textContent="–";td.className="empty";tr.appendChild(td);return}
       if(i===1) td.className="num";
       if(i===6){
@@ -87,14 +97,88 @@ function render(list){
   });
 }
 rows.innerHTML='<tr><td colspan="8" class="empty">Načítám vozový park…</td></tr>';
-if(SHEET_CSV_URL){
-  fetch(SHEET_CSV_URL).then(r=>{if(!r.ok)throw 0;return r.text()}).then(txt=>{
-    const list=parseCSV(txt).slice(1)
-      .filter(r=>r.some(c=>c.trim()))
-      .map(r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""}));
-    if(list.length) render(list);
-  }).catch(()=>{});
+
+async function load(){
+  if(window.CB_API){
+    try{const r=await fetch(window.CB_API+"?action=list");const j=await r.json();if(Array.isArray(j.rows))return j.rows}catch(e){}
+  }
+  const r=await fetch(SHEET_CSV_URL); if(!r.ok) throw 0;
+  return parseCSV(await r.text()).slice(1);
 }
+load().then(r=>{
+  list=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
+  loaded=true; render(list);
+  if(auth()) enterEdit();
+}).catch(()=>{});
+
+// ===== Editační režim =====
+const $=id=>document.getElementById(id);
+const bar=$("editbar"), box=$("tablebox"), emsg=$("editmsg"), notice=$("notice"), headRow=document.querySelector("thead tr");
+function auth(){return window.cbAuth&&window.cbAuth.get()}
+function say(t){emsg.textContent=t}
+function flash(t){notice.textContent=t;notice.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{notice.hidden=true},5000)}
+
+function renderEdit(){
+  rows.innerHTML="";
+  draft.forEach((v,idx)=>{
+    const tr=document.createElement("tr");
+    KEYS.forEach((k,i)=>{
+      const td=document.createElement("td"); if(i===1)td.className="num";
+      let el;
+      if(k==="state"){
+        el=document.createElement("select");
+        const opts=[""].concat(Object.values(STATES).map(s=>s.label));
+        if(v.state&&!STATES[v.state.toLowerCase()]) opts.push(v.state);
+        opts.forEach(o=>{const op=document.createElement("option");op.value=o;op.textContent=o||"–";el.appendChild(op)});
+        const known=STATES[(v.state||"").toLowerCase()];
+        el.value=known?known.label:(v.state||"");
+      } else {
+        el=document.createElement("input"); el.type="text"; el.maxLength=200; el.value=v[k]||"";
+      }
+      el.setAttribute("aria-label",NAMES[i]+", řádek "+(idx+1));
+      el.addEventListener("input",()=>{draft[idx][k]=el.value});
+      td.appendChild(el); tr.appendChild(td);
+    });
+    const td=document.createElement("td");
+    const d=document.createElement("button"); d.type="button"; d.className="del"; d.textContent="✕";
+    d.title="Smazat vozidlo"; d.setAttribute("aria-label","Smazat vozidlo, řádek "+(idx+1));
+    d.onclick=()=>{draft.splice(idx,1);renderEdit()};
+    td.appendChild(d); tr.appendChild(td); rows.appendChild(tr);
+  });
+}
+function enterEdit(){
+  if(editing||!loaded||!auth()) return;
+  editing=true; draft=list.map(v=>({...v}));
+  const th=document.createElement("th"); th.id="th-act"; th.innerHTML='<span class="sr">Akce</span>'; headRow.appendChild(th);
+  box.classList.add("editing"); bar.hidden=false; say("Upravte údaje přímo v tabulce a uložte změny.");
+  renderEdit();
+}
+function exitEdit(){
+  editing=false; box.classList.remove("editing"); bar.hidden=true;
+  const th=$("th-act"); if(th) th.remove();
+  render(list);
+}
+$("addRow").onclick=()=>{draft.push(toObj([]));renderEdit();const l=rows.lastElementChild.querySelector("input");if(l)l.focus()};
+$("cancelEdit").onclick=()=>{
+  const changed=JSON.stringify(draft)!==JSON.stringify(list);
+  if(changed&&!confirm("Zahodit neuložené změny?")) return;
+  exitEdit();
+};
+$("saveEdit").onclick=async function(){
+  const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
+  const clean=draft.filter(v=>KEYS.some(k=>String(v[k]||"").trim()));
+  const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
+  try{
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"save",token:a.token,rows:clean.map(v=>KEYS.map(k=>String(v[k]||"").trim()))})});
+    const j=await r.json();
+    if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));exitEdit();flash("Změny byly uloženy.")}
+    else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
+    else say("Uložení se nepovedlo.");
+  }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
+  btns.forEach(b=>b.disabled=false);
+};
+window.addEventListener("cb-auth-change",()=>{ if(auth()) enterEdit(); else if(editing) exitEdit(); });
+window.addEventListener("beforeunload",e=>{if(editing&&JSON.stringify(draft)!==JSON.stringify(list)){e.preventDefault();e.returnValue=""}});
 </script>
 <script>
 // Vysvětlivka u nadpisu „Evidenční číslo“ (zobrazí se při najetí myší, výběru klávesnicí nebo klepnutí)
