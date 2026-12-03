@@ -20,8 +20,27 @@ document.addEventListener("DOMContentLoaded",function(){
   const read=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||"null")}catch(e){return null}};
   window.cbAuth={
     get:read,
-    clear(silent){try{sessionStorage.removeItem(KEY)}catch(e){} paintLogin(); if(!silent)window.dispatchEvent(new Event("cb-auth-change"))}
+    clear(silent){try{sessionStorage.removeItem(KEY)}catch(e){} paintLogin(); if(!silent)window.dispatchEvent(new Event("cb-auth-change"))},
+    // Stav editace (pamatuje se napříč stránkami, dokud trvá přihlášení v tomto okně prohlížeče)
+    editing(){try{return !!read()&&sessionStorage.getItem("cb-edit")!=="0"}catch(e){return false}},
+    setEditing(v){
+      if(!v&&window.cbCanLeaveEdit&&!window.cbCanLeaveEdit()) return;
+      try{sessionStorage.setItem("cb-edit",v?"1":"0")}catch(e){}
+      paintEdit(); window.dispatchEvent(new Event("cb-edit-change"));
+    }
   };
+  const PENCIL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>';
+  let eb=null;
+  function paintEdit(){
+    if(!read()){if(eb){eb.remove();eb=null}return}
+    if(!eb){
+      eb=document.createElement("button"); eb.type="button"; eb.className="theme editbtn"; eb.id="editbtn"; eb.innerHTML=PENCIL;
+      eb.onclick=()=>window.cbAuth.setEditing(!window.cbAuth.editing());
+      const nav=tb.parentNode; nav.insertBefore(eb,nav.firstChild);
+    }
+    const on=window.cbAuth.editing(), l=on?"Vypnout editaci":"Zapnout editaci";
+    eb.classList.toggle("on",on); eb.setAttribute("aria-pressed",on); eb.setAttribute("aria-label",l); eb.title=l;
+  }
   const USER='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-4 4-6 7.500-6s6.300 2 7.500 6"/></svg>';
   const OUT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5H5.500a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H9"/><path d="M15 8l4 4-4 4M19 12H9.500"/></svg>';
   const lb=document.createElement("button");
@@ -30,6 +49,7 @@ document.addEventListener("DOMContentLoaded",function(){
   function paintLogin(){
     const s=read(), l=s?"Odhlásit se (přihlášen: "+s.user+")":"Přihlásit se";
     lb.innerHTML=s?OUT:USER; lb.setAttribute("aria-label",l); lb.title=l; lb.classList.toggle("on",!!s);
+    paintEdit();
   }
   paintLogin();
 
@@ -57,7 +77,7 @@ document.addEventListener("DOMContentLoaded",function(){
       const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"login",user:form.u.value,pass:form.p.value})});
       const j=await r.json();
       if(j.ok){
-        try{sessionStorage.setItem(KEY,JSON.stringify({user:j.user,token:j.token}))}catch(_){}
+        try{sessionStorage.setItem(KEY,JSON.stringify({user:j.user,token:j.token}));sessionStorage.setItem("cb-edit","1")}catch(_){}
         dlg.close(); paintLogin();
         if(/vozovy-park(\.html)?$/.test(location.pathname))window.dispatchEvent(new Event("cb-auth-change"));
         else location.href="vozovy-park.html";

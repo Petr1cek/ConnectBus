@@ -138,3 +138,5 @@ header.top nav{gap:12px}
 @media (max-width:700px){header.top nav{gap:6px}.theme.login{width:34px;height:34px}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .edit-bar.view .msg{flex:1 1 200px;font-size:.88rem;color:var(--muted)}
+.theme.editbtn.on{background:var(--yellow);border-color:var(--yellow);color:#1f3154}
+.theme{flex:none}

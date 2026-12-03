@@ -23,13 +23,9 @@
   <section class="fleet">
     <h1 class="page-title">Vozový park</h1>
     <p class="notice" id="notice" role="status" hidden></p>
-    <div class="edit-bar view" id="viewbar" hidden>
-      <strong>Přihlášen: <span id="who"></span></strong><span class="msg">Editace tabulky je vypnutá, vidíte ji jako ostatní návštěvníci.</span>
-      <div class="edit-actions"><button type="button" class="btn primary" id="startEdit">Zapnout editaci</button></div>
-    </div>
     <div class="edit-bar" id="editbar" hidden>
       <strong>Editační režim</strong><span id="editmsg" role="status">Upravte údaje přímo v tabulce a uložte změny.</span>
-      <div class="edit-actions"><button type="button" class="btn" id="addRow">+ Přidat vozidlo</button><button type="button" class="btn" id="cancelEdit">Vypnout editaci</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
+      <div class="edit-actions"><button type="button" class="btn" id="addRow">+ Přidat vozidlo</button><button type="button" class="btn" id="cancelEdit">Zahodit změny</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
     </div>
     <div class="table" id="tablebox">
       <table>
@@ -111,9 +107,8 @@ async function load(){
 }
 load().then(r=>{
   list=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
-  if(!window.CB_API&&auth()){try{const d=JSON.parse(localStorage.getItem("cb-demo-fleet")||"null");if(Array.isArray(d))list=d}catch(e){}}
   loaded=true; render(list);
-  if(auth()&&!editOff()) enterEdit(); else updateView();
+  sync();
 }).catch(()=>{});
 
 // ===== Editační režim =====
@@ -121,14 +116,11 @@ const $=id=>document.getElementById(id);
 const bar=$("editbar"), box=$("tablebox"), emsg=$("editmsg"), notice=$("notice"), headRow=document.querySelector("thead tr");
 function auth(){return window.cbAuth&&window.cbAuth.get()}
 function say(t){emsg.textContent=t}
-const viewbar=$("viewbar");
-function editOff(){try{return sessionStorage.getItem("cb-edit-off")==="1"}catch(e){return false}}
-function setOff(v){try{v?sessionStorage.setItem("cb-edit-off","1"):sessionStorage.removeItem("cb-edit-off")}catch(e){}}
-function updateView(){
-  const a=auth(); viewbar.hidden=!(a&&loaded&&!editing);
-  if(a)$("who").textContent=a.user;
-}
-function flash(t){notice.textContent=t;notice.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{notice.hidden=true},5000)}
+const wantEdit=()=>!!auth()&&window.cbAuth.editing();
+function sync(){ if(wantEdit()) enterEdit(); else if(editing) exitEdit(); }
+const dirty=()=>editing&&JSON.stringify(draft)!==JSON.stringify(list);
+// Vypnutí editace přes ikonu tužky v hlavičce: při neuložených změnách se zeptá
+window.cbCanLeaveEdit=()=>!dirty()||confirm("Zahodit neuložené změny?");
 
 function renderEdit(){
   rows.innerHTML="";
@@ -159,43 +151,38 @@ function renderEdit(){
   });
 }
 function enterEdit(){
-  if(editing||!loaded||!auth()) return;
-  editing=true; setOff(false); viewbar.hidden=true; draft=list.map(v=>({...v}));
+  if(editing||!loaded||!wantEdit()) return;
+  editing=true; draft=list.map(v=>({...v}));
   const th=document.createElement("th"); th.id="th-act"; th.innerHTML='<span class="sr">Akce</span>'; headRow.appendChild(th);
   box.classList.add("editing"); bar.hidden=false;
-  say(window.CB_API?"Upravte údaje přímo v tabulce a uložte změny.":"Náhledový režim: změny se uloží jen v tomto prohlížeči, nikoli do tabulky.");
+  say("Upravte údaje přímo v tabulce a uložte změny. Editaci vypnete ikonou tužky v hlavičce.");
   renderEdit();
 }
 function exitEdit(){
   editing=false; box.classList.remove("editing"); bar.hidden=true;
   const th=$("th-act"); if(th) th.remove();
-  render(list); updateView();
+  render(list);
 }
-$("startEdit").onclick=enterEdit;
 $("addRow").onclick=()=>{draft.push(toObj([]));renderEdit();const l=rows.lastElementChild.querySelector("input");if(l)l.focus()};
 $("cancelEdit").onclick=()=>{
-  const changed=JSON.stringify(draft)!==JSON.stringify(list);
-  if(changed&&!confirm("Zahodit neuložené změny?")) return;
-  setOff(true); exitEdit();
+  if(dirty()&&!confirm("Zahodit neuložené změny?")) return;
+  draft=list.map(v=>({...v})); renderEdit(); say("Změny zahozeny.");
 };
 $("saveEdit").onclick=async function(){
   const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
   const clean=draft.filter(v=>KEYS.some(k=>String(v[k]||"").trim()));
-  if(!window.CB_API){
-    try{localStorage.setItem("cb-demo-fleet",JSON.stringify(clean))}catch(e){}
-    list=clean.map(v=>({...v,state:(v.state||"").trim()}));exitEdit();flash("Uloženo jen v tomto prohlížeči (náhledový režim).");return;
-  }
   const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
   try{
     const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"save",token:a.token,rows:clean.map(v=>KEYS.map(k=>String(v[k]||"").trim()))})});
     const j=await r.json();
-    if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));setOff(true);exitEdit();flash("Změny byly uloženy.")}
+    if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));draft=list.map(v=>({...v}));renderEdit();say("Uloženo.");flash("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
     else say("Uložení se nepovedlo.");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
   btns.forEach(b=>b.disabled=false);
 };
-window.addEventListener("cb-auth-change",()=>{ if(auth()){setOff(false);enterEdit()} else if(editing) exitEdit(); else updateView(); });
+window.addEventListener("cb-auth-change",sync);
+window.addEventListener("cb-edit-change",sync);
 window.addEventListener("beforeunload",e=>{if(editing&&JSON.stringify(draft)!==JSON.stringify(list)){e.preventDefault();e.returnValue=""}});
 </script>
 <script>
