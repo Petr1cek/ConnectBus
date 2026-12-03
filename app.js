@@ -36,7 +36,7 @@ document.addEventListener("DOMContentLoaded",function(){
     if(!eb){
       eb=document.createElement("button"); eb.type="button"; eb.className="theme editbtn"; eb.id="editbtn"; eb.innerHTML=PENCIL;
       eb.onclick=()=>window.cbAuth.setEditing(!window.cbAuth.editing());
-      const nav=tb.parentNode; nav.insertBefore(eb,nav.firstChild);
+      const box=tb.parentNode; box.insertBefore(eb,box.firstChild);
     }
     const on=window.cbAuth.editing(), l=on?"Vypnout editaci":"Zapnout editaci";
     eb.classList.toggle("on",on); eb.setAttribute("aria-pressed",on); eb.setAttribute("aria-label",l); eb.title=l;

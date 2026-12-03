@@ -140,3 +140,18 @@ header.top nav{gap:12px}
 .edit-bar.view .msg{flex:1 1 200px;font-size:.88rem;color:var(--muted)}
 .theme.editbtn.on{background:var(--yellow);border-color:var(--yellow);color:#1f3154}
 .theme{flex:none}
+
+/* hlavička: odkazy | žlutá čára | ikony (pevná plocha pro 3 ikony, při 2 ikonách jsou mezery větší) */
+.right{display:flex;align-items:center}
+header.top nav{display:flex;align-items:center;gap:22px}
+header.top nav a:first-child{margin-left:0}
+.sep{flex:none;width:2px;height:30px;background:var(--yellow);margin:0 24px 0 28px;border-radius:1px}
+.icons{display:flex;align-items:center;justify-content:space-evenly;width:156px;flex:none}
+@media (max-width:700px){
+  .right{display:contents}
+  .logo-link{order:1}
+  .icons{order:2;width:auto;margin-left:auto;gap:8px;justify-content:flex-end}
+  .sep{display:none}
+  header.top nav{order:3;width:100%;justify-content:space-between}
+  header.top nav a{margin-left:0}
+}
