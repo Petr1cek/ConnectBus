@@ -48,6 +48,9 @@ nav a{margin-left:0}
 .theme:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
 nav{flex-wrap:wrap;justify-content:flex-end}
 .logo-link{display:block;line-height:0}
+.logo{transform-origin:left center;transition:transform .2s ease}
+.logo-link:hover .logo,.logo-link:focus-visible .logo{transform:scale(1.12)}
+@media (prefers-reduced-motion:reduce){.logo{transition:none}}
 .block{padding:20px 0 48px}
 .block h2{margin:0 0 14px}
 .block p{max-width:70ch;color:var(--muted);font-size:1.05rem;margin:0 0 14px}
