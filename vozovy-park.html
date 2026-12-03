@@ -107,6 +107,7 @@ async function load(){
 }
 load().then(r=>{
   list=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
+  if(!window.CB_API&&auth()){try{const d=JSON.parse(localStorage.getItem("cb-demo-fleet")||"null");if(Array.isArray(d))list=d}catch(e){}}
   loaded=true; render(list);
   if(auth()) enterEdit();
 }).catch(()=>{});
@@ -150,7 +151,8 @@ function enterEdit(){
   if(editing||!loaded||!auth()) return;
   editing=true; draft=list.map(v=>({...v}));
   const th=document.createElement("th"); th.id="th-act"; th.innerHTML='<span class="sr">Akce</span>'; headRow.appendChild(th);
-  box.classList.add("editing"); bar.hidden=false; say("Upravte údaje přímo v tabulce a uložte změny.");
+  box.classList.add("editing"); bar.hidden=false;
+  say(window.CB_API?"Upravte údaje přímo v tabulce a uložte změny.":"Náhledový režim: změny se uloží jen v tomto prohlížeči, nikoli do tabulky.");
   renderEdit();
 }
 function exitEdit(){
@@ -167,6 +169,10 @@ $("cancelEdit").onclick=()=>{
 $("saveEdit").onclick=async function(){
   const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
   const clean=draft.filter(v=>KEYS.some(k=>String(v[k]||"").trim()));
+  if(!window.CB_API){
+    try{localStorage.setItem("cb-demo-fleet",JSON.stringify(clean))}catch(e){}
+    list=clean.map(v=>({...v,state:(v.state||"").trim()}));exitEdit();flash("Uloženo jen v tomto prohlížeči (náhledový režim).");return;
+  }
   const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
   try{
     const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"save",token:a.token,rows:clean.map(v=>KEYS.map(k=>String(v[k]||"").trim()))})});

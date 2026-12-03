@@ -46,13 +46,22 @@ document.addEventListener("DOMContentLoaded",function(){
   dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
   lb.onclick=function(){
     if(read()){window.cbAuth.clear();return}
-    msg.textContent=window.CB_API?"":"Přihlášení zatím není zprovozněno (chybí adresa serveru).";
+    msg.textContent="";
     form.reset(); dlg.showModal(); form.u.focus();
   };
   form.onsubmit=async function(e){
     e.preventDefault();
-    if(!window.CB_API){return}
     if(!form.u.value.trim()||!form.p.value){msg.textContent="Vyplňte jméno i heslo.";return}
+    if(!window.CB_API){
+      // NÁHLEDOVÝ REŽIM (dokud není zapnutý server): jen na zkoušku, žádné skutečné zabezpečení.
+      if(form.u.value.trim().toLowerCase()==="connectbus"&&form.p.value==="admin"){
+        try{sessionStorage.setItem(KEY,JSON.stringify({user:"connectbus",token:"demo"}))}catch(_){}
+        dlg.close(); paintLogin();
+        if(/vozovy-park(\.html)?$/.test(location.pathname))window.dispatchEvent(new Event("cb-auth-change"));
+        else location.href="vozovy-park.html";
+      } else msg.textContent="Nesprávné jméno nebo heslo.";
+      return;
+    }
     const btn=form.querySelector(".primary"); btn.disabled=true; msg.textContent="Přihlašuji…";
     try{
       const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"login",user:form.u.value,pass:form.p.value})});
