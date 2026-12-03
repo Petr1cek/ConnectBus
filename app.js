@@ -1,5 +1,5 @@
 // Adresa Apps Script webové aplikace pro přihlášení a ukládání (viz apps-script/NAVOD.md). Prázdné = přihlášení vypnuto.
-window.CB_API="";
+window.CB_API="https://script.google.com/macros/s/AKfycbyJ7keBjtldtUMM0Wdf4ufYY5QuKE6VhvTQX-9hDFVPefjXsHk2-IO3SbtX9Xhb6BcI/exec";
 try{if(localStorage.getItem("cb-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}
 document.addEventListener("DOMContentLoaded",function(){
   const root=document.documentElement, tb=document.getElementById("theme");
