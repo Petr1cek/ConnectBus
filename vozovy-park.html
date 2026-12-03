@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#1f3154">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vozový park – ConnectBus</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo-link" href="index.html" aria-label="ConnectBus – úvodní stránka"><img class="logo" src="logo.png" alt="ConnectBus" width="640" height="169"></a>
+    <nav aria-label="Hlavní navigace"><a href="index.html">Úvod</a><a href="vozovy-park.html" aria-current="page">Vozový park</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a><button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Přepnout na tmavý režim" title="Přepnout na tmavý režim"></button></nav>
+  </div>
+</header>
+<div class="main"><div class="wrap">
+  <section class="fleet">
+    <h1 class="page-title">Vozový park</h1>
+    <div class="table">
+      <table>
+        <thead><tr><th>Typ vozidla</th><th>Evidenční číslo</th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</div></div>
+<footer>
+  <div class="wrap foot">
+    <p class="foot-text">ConnectBus – Vaše cesta, naše starost</p>
+    <nav class="foot-nav" aria-label="Navigace v patičce"><a href="index.html">Úvod</a><a href="vozovy-park.html" aria-current="page">Vozový park</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a></nav>
+  </div>
+</footer>
+<script>
+
+// === NASTAVENÍ ===
+// Vložte odkaz na zveřejněnou Google tabulku (Soubor → Sdílet → Publikovat na webu → CSV).
+// Dokud se tabulka nenačte (nebo když se načtení nepovede), zobrazuje se text „Načítám vozový park…“.
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRVfLDTPvU-ArRWUoXE6uFCG_75DnlF0dqZJmXYOaQPt3lEXQne0fCu9NS3FLg92exwGyucRpri3yqm/pub?gid=358848920&single=true&output=csv";
+
+const rows = document.getElementById("rows");
+function parseCSV(s){
+  const out=[]; let row=[], f="", q=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q){ if(c==='"'){ if(s[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
+    else if(c==='"') q=true;
+    else if(c===","){row.push(f);f=""}
+    else if(c==="\n"){row.push(f);out.push(row);row=[];f=""}
+    else if(c!=="\r") f+=c;
+  }
+  if(f!==""||row.length){row.push(f);out.push(row)}
+  return out;
+}
+const STATES={
+  "provozní":{cls:"s-ok",label:"Provozní"},
+  "odstaven":{cls:"s-off",label:"Odstaven"},
+  "dočasně odstaven":{cls:"s-temp",label:"Dočasně odstaven"},
+  "dosud nezařazen":{cls:"s-new",label:"Dosud nezařazen"},
+  "v dílně":{cls:"s-shop",label:"V dílně"},
+  "muzejní":{cls:"s-museum",label:"Muzejní"}
+};
+function render(list){
+  rows.innerHTML="";
+  list.forEach(v=>{
+    const tr=document.createElement("tr");
+    [v.type,v.no,v.plate,v.year,v.depot,v.paint,v.state,v.note].forEach((x,i)=>{
+      const td=document.createElement("td");
+      const val=String(x==null?"":x).trim();
+      if(!val){td.textContent="–";td.className="empty";tr.appendChild(td);return}
+      if(i===1) td.className="num";
+      if(i===6){
+        const st=STATES[val.toLowerCase()];
+        const s=document.createElement("span");
+        s.className="tag "+(st?st.cls:"s-other");
+        s.textContent=st?st.label:val; td.appendChild(s);
+      } else td.textContent=val;
+      tr.appendChild(td);
+    });
+    rows.appendChild(tr);
+  });
+}
+rows.innerHTML='<tr><td colspan="8" class="empty">Načítám vozový park…</td></tr>';
+if(SHEET_CSV_URL){
+  fetch(SHEET_CSV_URL).then(r=>{if(!r.ok)throw 0;return r.text()}).then(txt=>{
+    const list=parseCSV(txt).slice(1)
+      .filter(r=>r.some(c=>c.trim()))
+      .map(r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""}));
+    if(list.length) render(list);
+  }).catch(()=>{});
+}
+</script>
+</body>
+</html>

@@ -12,11 +12,11 @@
 <link rel="stylesheet" href="style.css">
 <script src="app.js"></script>
 </head>
-<body id="top">
+<body>
 <header class="top">
   <div class="wrap">
-    <a class="logo-link" href="#top" aria-label="ConnectBus – úvodní stránka"><img class="logo" src="logo.png" alt="ConnectBus" width="640" height="169"></a>
-    <nav aria-label="Hlavní navigace"><a href="#vozidla">Vozový park</a><a href="#provozovny">Provozovny</a><a href="#o-nas">O nás</a><button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Přepnout na tmavý režim" title="Přepnout na tmavý režim"></button></nav>
+    <a class="logo-link" href="index.html" aria-label="ConnectBus – úvodní stránka"><img class="logo" src="logo.png" alt="ConnectBus" width="640" height="169"></a>
+    <nav aria-label="Hlavní navigace"><a href="index.html" aria-current="page">Úvod</a><a href="vozovy-park.html">Vozový park</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a><button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Přepnout na tmavý režim" title="Přepnout na tmavý režim"></button></nav>
   </div>
 </header>
 <div class="main"><div class="wrap">
@@ -31,97 +31,13 @@
     <button type="button" class="s-btn next" id="s-next" aria-label="Další snímek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     <div class="dots" id="dots"></div>
   </section>
-
-  <section class="fleet" id="vozidla">
-    <div class="fleet-head">
-      <h2>Vozový park</h2>
-    </div>
-    <div class="table">
-      <table>
-        <thead><tr><th>Typ vozidla</th><th>Evidenční číslo</th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="block" id="provozovny">
-    <h2>Provozovny</h2>
-    <p>Aktuálně provozujeme linky náhradní autobusové dopravy v okolí České Lípy a Mělníka. Do budoucna plánujeme zahájení provozu na lince PID 370 a linkách v okolí Kameniště a Hanušova.</p>
-    <div class="cards">
-      <article class="card">
-        <h3>NAD</h3>
-        <p>Oblast: Česká Lípa – Doksy, Mělník – Štětí</p>
-        <p>Linky: XL4, XR22, XS32, XR23</p>
-        <p>Počet vozidel: zatím 4</p>
-      </article>
-    </div>
-  </section>
-
-  <section class="block" id="o-nas">
-    <h2>O nás</h2>
-    <p>Detailní informace týkající se společnosti budou doplněny.</p>
-  </section>
 </div></div>
-<footer><div class="wrap">ConnectBus – Vaše cesta, naše starost</div></footer>
-<script>
-
-// === NASTAVENÍ ===
-// Vložte odkaz na zveřejněnou Google tabulku (Soubor → Sdílet → Publikovat na webu → CSV).
-// Dokud se tabulka nenačte (nebo když se načtení nepovede), zobrazuje se text „Načítám vozový park…“.
-const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRVfLDTPvU-ArRWUoXE6uFCG_75DnlF0dqZJmXYOaQPt3lEXQne0fCu9NS3FLg92exwGyucRpri3yqm/pub?gid=358848920&single=true&output=csv";
-
-const rows = document.getElementById("rows");
-function parseCSV(s){
-  const out=[]; let row=[], f="", q=false;
-  for(let i=0;i<s.length;i++){
-    const c=s[i];
-    if(q){ if(c==='"'){ if(s[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
-    else if(c==='"') q=true;
-    else if(c===","){row.push(f);f=""}
-    else if(c==="\n"){row.push(f);out.push(row);row=[];f=""}
-    else if(c!=="\r") f+=c;
-  }
-  if(f!==""||row.length){row.push(f);out.push(row)}
-  return out;
-}
-const STATES={
-  "provozní":{cls:"s-ok",label:"Provozní"},
-  "odstaven":{cls:"s-off",label:"Odstaven"},
-  "dočasně odstaven":{cls:"s-temp",label:"Dočasně odstaven"},
-  "dosud nezařazen":{cls:"s-new",label:"Dosud nezařazen"},
-  "v dílně":{cls:"s-shop",label:"V dílně"},
-  "muzejní":{cls:"s-museum",label:"Muzejní"}
-};
-function render(list){
-  rows.innerHTML="";
-  list.forEach(v=>{
-    const tr=document.createElement("tr");
-    [v.type,v.no,v.plate,v.year,v.depot,v.paint,v.state,v.note].forEach((x,i)=>{
-      const td=document.createElement("td");
-      const val=String(x==null?"":x).trim();
-      if(!val){td.textContent="–";td.className="empty";tr.appendChild(td);return}
-      if(i===1) td.className="num";
-      if(i===6){
-        const st=STATES[val.toLowerCase()];
-        const s=document.createElement("span");
-        s.className="tag "+(st?st.cls:"s-other");
-        s.textContent=st?st.label:val; td.appendChild(s);
-      } else td.textContent=val;
-      tr.appendChild(td);
-    });
-    rows.appendChild(tr);
-  });
-}
-rows.innerHTML='<tr><td colspan="8" class="empty">Načítám vozový park…</td></tr>';
-if(SHEET_CSV_URL){
-  fetch(SHEET_CSV_URL).then(r=>{if(!r.ok)throw 0;return r.text()}).then(txt=>{
-    const list=parseCSV(txt).slice(1)
-      .filter(r=>r.some(c=>c.trim()))
-      .map(r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""}));
-    if(list.length) render(list);
-  }).catch(()=>{});
-}
-</script>
+<footer>
+  <div class="wrap foot">
+    <p class="foot-text">ConnectBus – Vaše cesta, naše starost</p>
+    <nav class="foot-nav" aria-label="Navigace v patičce"><a href="index.html" aria-current="page">Úvod</a><a href="vozovy-park.html">Vozový park</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a></nav>
+  </div>
+</footer>
 <script>
 // === GALERIE ===
 // Přidejte fotografie do složky img/ vedle index.html a vypište je sem, např.:
