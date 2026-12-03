@@ -24,7 +24,7 @@
     <h1 class="page-title">Vozový park</h1>
     <div class="table">
       <table>
-        <thead><tr><th>Typ vozidla</th><th>Evidenční číslo</th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
+        <thead><tr><th>Typ vozidla</th><th><button type="button" class="has-tip" aria-describedby="tip-ev">Evidenční číslo</button><span class="tip" id="tip-ev" role="tooltip"><span>Ev. č. 71xx – linky NAD</span><span>Ev. č. 73xx – linky PID</span></span></th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -95,6 +95,24 @@ if(SHEET_CSV_URL){
     if(list.length) render(list);
   }).catch(()=>{});
 }
+</script>
+<script>
+// Vysvětlivka u nadpisu „Evidenční číslo“ (zobrazí se při najetí myší, výběru klávesnicí nebo klepnutí)
+(function(){
+  const btn=document.querySelector(".has-tip"), tip=document.getElementById("tip-ev");
+  function show(){
+    tip.classList.add("on");
+    const r=btn.getBoundingClientRect(), w=tip.offsetWidth;
+    let left=r.left+r.width/2-w/2;
+    left=Math.max(8,Math.min(left,document.documentElement.clientWidth-w-8));
+    tip.style.left=left+"px"; tip.style.top=(r.bottom+10)+"px";
+  }
+  function hide(){tip.classList.remove("on")}
+  btn.addEventListener("mouseenter",show); btn.addEventListener("mouseleave",hide);
+  btn.addEventListener("focus",show); btn.addEventListener("blur",hide);
+  btn.addEventListener("keydown",e=>{if(e.key==="Escape")hide()});
+  window.addEventListener("scroll",hide,{passive:true});
+})();
 </script>
 </body>
 </html>
