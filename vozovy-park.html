@@ -147,7 +147,8 @@ function renderEdit(){
     const d=document.createElement("button"); d.type="button"; d.className="del"; d.textContent="✕";
     d.title="Smazat vozidlo"; d.setAttribute("aria-label","Smazat vozidlo, řádek "+(idx+1));
     d.onclick=()=>{
-      const name=[v.type,v.no].map(x=>String(x||"").trim()).filter(Boolean).join(" ")||"řádek "+(idx+1);
+      const ty=String(v.type||"").trim(), no=String(v.no||"").trim();
+      const name=[ty,no?"#"+no:""].filter(Boolean).join(" ")||"řádek "+(idx+1);
       if(!confirm("Opravdu chcete smazat vozidlo „"+name+"“?\n\nSmazání se projeví až po kliknutí na Uložit změny.")) return;
       draft.splice(idx,1);renderEdit();
     };
