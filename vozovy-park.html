@@ -29,7 +29,7 @@
     </div>
     <div class="table" id="tablebox">
       <table>
-        <thead><tr><th>Typ vozidla</th><th><button type="button" class="has-tip" aria-describedby="tip-ev">Evidenční číslo</button><span class="tip" id="tip-ev" role="tooltip"><span>Ev. č. 71xx – linky NAD</span><span>Ev. č. 73xx – linky PID</span></span></th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Poznámky</th></tr></thead>
+        <thead><tr><th>Typ vozidla</th><th><button type="button" class="has-tip" aria-describedby="tip-ev">Evidenční číslo</button><span class="tip" id="tip-ev" role="tooltip"><span>Ev. č. 71xx – linky NAD</span><span>Ev. č. 73xx – linky PID</span></span></th><th>SPZ</th><th>Rok výroby</th><th>Provozovna</th><th>Nátěr</th><th>Stav</th><th>Převodovka</th><th>Poznámky</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -70,14 +70,14 @@ const STATES={
   "v dílně":{cls:"s-shop",label:"V dílně"},
   "muzejní":{cls:"s-museum",label:"Muzejní"}
 };
-const KEYS=["type","no","plate","year","depot","paint","state","note"];
-const NAMES=["Typ vozidla","Evidenční číslo","SPZ","Rok výroby","Provozovna","Nátěr","Stav","Poznámky"];
-const toObj=r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),note:r[7]||""});
+const KEYS=["type","no","plate","year","depot","paint","state","gearbox","note"];
+const NAMES=["Typ vozidla","Evidenční číslo","SPZ","Rok výroby","Provozovna","Nátěr","Stav","Převodovka","Poznámky"];
+const toObj=r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),gearbox:r[7]||"",note:r[8]||""});
 let list=[], loaded=false, editing=false, draft=[];
 
 function render(l){
   rows.innerHTML="";
-  if(!l.length){rows.innerHTML='<tr><td colspan="8" class="empty">Zatím žádná vozidla.</td></tr>';return}
+  if(!l.length){rows.innerHTML='<tr><td colspan="9" class="empty">Zatím žádná vozidla.</td></tr>';return}
   l.forEach(v=>{
     const tr=document.createElement("tr");
     KEYS.forEach((k,i)=>{
@@ -96,7 +96,7 @@ function render(l){
     rows.appendChild(tr);
   });
 }
-rows.innerHTML='<tr><td colspan="8" class="empty">Načítám vozový park…</td></tr>';
+rows.innerHTML='<tr><td colspan="9" class="empty">Načítám vozový park…</td></tr>';
 
 async function load(){
   if(window.CB_API){

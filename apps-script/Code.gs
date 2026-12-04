@@ -4,7 +4,7 @@
  * Přihlašovací údaje se NEUKLÁDAJÍ do tohoto kódu, ale do Vlastností skriptu (viz NAVOD.md).
  */
 const SHEET_GID = 358848920;   // gid listu s vozovým parkem (číslo za "gid=" v adrese tabulky)
-const COLS = 8;                // Typ, Ev. č., SPZ, Rok, Provozovna, Nátěr, Stav, Poznámky
+const COLS = 9;                // Typ, Ev. č., SPZ, Rok, Provozovna, Nátěr, Stav, Převodovka, Poznámky
 const MAX_ROWS = 500;
 const DEPOT_SHEET = "Provozovny";   // list s provozovnami (vytvoří se sám, pokud neexistuje)
 const MAX_DEPOTS = 50;
