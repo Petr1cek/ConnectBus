@@ -25,19 +25,15 @@
     <div class="dp-bar">
       <div class="dp-tabs" id="tabs" role="tablist" aria-label="Provozovna"></div>
       <div class="dp-date">
-        <button type="button" class="btn dp-nav" id="prev" aria-label="Předchozí den" title="Předchozí den">‹</button>
-        <input type="date" id="day" aria-label="Kalendářní den">
-        <button type="button" class="btn dp-nav" id="next" aria-label="Následující den" title="Následující den">›</button>
-        <button type="button" class="btn" id="today">Dnes</button>
+        <button type="button" class="btn dp-nav" id="prev" aria-label="Předchozí měsíc" title="Předchozí měsíc">‹</button>
+        <select id="month" aria-label="Měsíc"></select>
+        <select id="year" aria-label="Rok"></select>
+        <button type="button" class="btn dp-nav" id="next" aria-label="Následující měsíc" title="Následující měsíc">›</button>
+        <button type="button" class="btn" id="today">Tento měsíc</button>
       </div>
     </div>
     <h2 class="dp-title" id="title" aria-live="polite"></h2>
-    <div class="table">
-      <table>
-        <thead><tr><th>Evidenční číslo</th><th>Typ vozidla</th><th>SPZ</th><th>Stav</th><th>Linka</th><th>Poznámka k výpravě</th></tr></thead>
-        <tbody id="rows"><tr><td colspan="6" class="empty">Načítám vozový park…</td></tr></tbody>
-      </table>
-    </div>
+    <div class="table dp-grid" id="grid"><p class="empty-msg">Načítám vozový park…</p></div>
   </section>
 </div></div>
 <footer>
@@ -69,14 +65,26 @@ const STATES={
   "v dílně":{cls:"s-shop",label:"V dílně"},"muzejní":{cls:"s-museum",label:"Muzejní"}
 };
 const $=id=>document.getElementById(id);
-const tabs=$("tabs"), rows=$("rows"), day=$("day"), title=$("title");
-const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),plate:(r[2]||"").trim(),depot:(r[4]||"").trim(),state:(r[6]||"").trim()});
-let fleet=[], depot="", loaded=false;
+const tabs=$("tabs"), grid=$("grid"), title=$("title"), selM=$("month"), selY=$("year");
+const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),depot:(r[4]||"").trim()});
+const MONTHS=["Leden","Únor","Březen","Duben","Květen","Červen","Červenec","Srpen","Září","Říjen","Listopad","Prosinec"];
+const WD=["ne","po","út","st","čt","pá","so"];
+const now=new Date();
+let fleet=[], depot="", loaded=false, year=now.getFullYear(), month=now.getMonth();
 
-const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const parse=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?new Date(+m[1],+m[2]-1,+m[3]):null};
-function cur(){return parse(day.value)||new Date()}
-function shift(n){const d=cur();d.setDate(d.getDate()+n);day.value=iso(d);draw()}
+// výběr měsíce a roku
+MONTHS.forEach((m,i)=>{const o=document.createElement("option");o.value=i;o.textContent=m;selM.appendChild(o)});
+for(let y=now.getFullYear()-3;y<=now.getFullYear()+5;y++){const o=document.createElement("option");o.value=y;o.textContent=y;selY.appendChild(o)}
+function setMonth(y,m){
+  const d=new Date(y,m,1); year=d.getFullYear(); month=d.getMonth();
+  if(![...selY.options].some(o=>+o.value===year)){const o=document.createElement("option");o.value=year;o.textContent=year;selY.appendChild(o);[...selY.options].sort((a,b)=>a.value-b.value).forEach(x=>selY.appendChild(x))}
+  selM.value=month; selY.value=year; draw();
+}
+$("prev").onclick=()=>setMonth(year,month-1);
+$("next").onclick=()=>setMonth(year,month+1);
+$("today").onclick=()=>setMonth(new Date().getFullYear(),new Date().getMonth());
+selM.onchange=()=>setMonth(year,+selM.value);
+selY.onchange=()=>setMonth(+selY.value,month);
 
 function depots(){
   const set=new Map();
@@ -85,7 +93,7 @@ function depots(){
 }
 function drawTabs(){
   const ds=depots(); tabs.innerHTML="";
-  if(!ds.length){return}
+  if(!ds.length) return;
   if(!ds.includes(depot)) depot=ds[0];
   ds.forEach(d=>{
     const b=document.createElement("button"); b.type="button"; b.className="dp-tab"; b.textContent=d;
@@ -94,29 +102,34 @@ function drawTabs(){
     tabs.appendChild(b);
   });
 }
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 function draw(){
-  const d=cur();
-  const dn=d.toLocaleDateString("cs-CZ",{weekday:"long",day:"numeric",month:"numeric",year:"numeric"});
-  title.textContent=(depot?depot+" – ":"")+dn;
-  if(!loaded) return;
-  rows.innerHTML="";
-  const list=fleet.filter(v=>v.depot.toLowerCase()===depot.toLowerCase())
-    .sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
-  if(!list.length){rows.innerHTML='<tr><td colspan="6" class="empty">Pro tuto provozovnu zatím nejsou žádná vozidla.</td></tr>';return}
+  title.textContent=(depot?depot+" – ":"")+MONTHS[month].toLowerCase()+" "+year;
+  grid.innerHTML="";
+  if(!loaded) {grid.appendChild(el("p","empty-msg","Načítám vozový park…"));return}
+  const list=fleet.filter(v=>v.depot.toLowerCase()===depot.toLowerCase()).sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
+  if(!list.length){grid.appendChild(el("p","empty-msg","Pro tuto provozovnu zatím nejsou žádná vozidla."));return}
+  const days=new Date(year,month+1,0).getDate();
+  const isToday=n=>year===now.getFullYear()&&month===now.getMonth()&&n===now.getDate();
+  const cls=n=>{const w=new Date(year,month,n).getDay();return (w===0||w===6?"we ":"")+(isToday(n)?"today":"")};
+  const table=el("table"), thead=el("thead"), hr=el("tr");
+  const corner=el("th","stick","Evidenční číslo"); corner.scope="col"; hr.appendChild(corner);
+  for(let n=1;n<=days;n++){
+    const th=el("th",cls(n).trim()); th.scope="col";
+    th.appendChild(el("span","dn",n)); th.appendChild(el("span","dw",WD[new Date(year,month,n).getDay()]));
+    if(isToday(n)) th.setAttribute("aria-label","Dnes, "+n+". "+(month+1)+".");
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr); table.appendChild(thead);
+  const tb=el("tbody");
   list.forEach(v=>{
-    const tr=document.createElement("tr");
-    [v.no,v.type,v.plate,v.state,"",""].forEach((val,i)=>{
-      const td=document.createElement("td");
-      if(!val){td.textContent="–";td.className="empty"}
-      else if(i===0){td.className="num";td.textContent=val}
-      else if(i===3){
-        const st=STATES[val.toLowerCase()], s=document.createElement("span");
-        s.className="tag "+(st?st.cls:"s-other"); s.textContent=st?st.label:val; td.appendChild(s);
-      } else td.textContent=val;
-      tr.appendChild(td);
-    });
-    rows.appendChild(tr);
+    const tr=el("tr"), th=el("th","stick rowh"); th.scope="row";
+    th.appendChild(el("b",null,v.no||"–")); th.appendChild(el("small",null,v.type));
+    tr.appendChild(th);
+    for(let n=1;n<=days;n++) tr.appendChild(el("td",cls(n).trim()));
+    tb.appendChild(tr);
   });
+  table.appendChild(tb); grid.appendChild(table);
 }
 async function load(){
   if(window.CB_API){
@@ -125,16 +138,12 @@ async function load(){
   const r=await fetch(SHEET_CSV_URL); if(!r.ok) throw 0;
   return parseCSV(await r.text()).slice(1);
 }
-day.value=iso(new Date());
 try{depot=sessionStorage.getItem("cb-dp-depot")||""}catch(e){}
-$("prev").onclick=()=>shift(-1); $("next").onclick=()=>shift(1);
-$("today").onclick=()=>{day.value=iso(new Date());draw()};
-day.addEventListener("change",()=>{if(!parse(day.value))day.value=iso(new Date());draw()});
-draw();
+setMonth(year,month);
 load().then(r=>{
   fleet=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
   loaded=true; drawTabs(); draw();
-}).catch(()=>{rows.innerHTML='<tr><td colspan="6" class="empty">Vozový park se nepodařilo načíst.</td></tr>'});
+}).catch(()=>{grid.innerHTML="";grid.appendChild(el("p","empty-msg","Vozový park se nepodařilo načíst."))});
 </script>
 </body>
 </html>
