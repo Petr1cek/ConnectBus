@@ -88,8 +88,9 @@ const AUTOPLAY_MS = 5000;
   function resume(){root.classList.remove("paused")}
   document.getElementById("s-prev").onclick=()=>go(cur-1);
   document.getElementById("s-next").onclick=()=>go(cur+1);
-  root.addEventListener("mouseenter",pause); root.addEventListener("mouseleave",resume);
-  root.addEventListener("focusin",pause); root.addEventListener("focusout",resume);
+  // pozastavení jen při ovládání klávesnicí (ne při najetí myší ani po kliknutí myší)
+  root.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches(":focus-visible"))pause()});
+  root.addEventListener("focusout",resume);
   let x0=null;
   root.addEventListener("touchstart",e=>{x0=e.touches[0].clientX;pause()},{passive:true});
   root.addEventListener("touchend",e=>{
