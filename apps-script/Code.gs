@@ -275,7 +275,7 @@ function parseOrders_(text){
   return String(text||"").split(",").map(s=>s.trim()).filter(Boolean).map(tok=>{
     const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim(), r=m?m[2].toLowerCase():"";
     let kind="all";
-    if(/víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
+    if(/(^|[^a-z])sn($|[^a-z])|víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/(^|[^a-z])pd($|[^a-z])|pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
     return {name:name,kind:kind};
   }).filter(o=>o.name);
 }
