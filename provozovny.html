@@ -87,8 +87,8 @@ function renderEdit(){
     row.appendChild(n); row.appendChild(del);
     const tx=document.createElement("textarea"); tx.rows=4; tx.maxLength=1000; tx.value=d.text; tx.placeholder="Krátký text (každý řádek se zobrazí zvlášť)";
     tx.setAttribute("aria-label","Krátký text, "+(idx+1)); tx.addEventListener("input",()=>{draft[idx].text=tx.value});
-    const lab=document.createElement("label"); lab.className="card-lab"; lab.textContent="Pořadí pro výpravu (oddělená čárkou)";
-    const od=document.createElement("input"); od.type="text"; od.maxLength=200; od.value=d.orders||""; od.placeholder="např. XL4, XR22, XS32, XR23";
+    const lab=document.createElement("label"); lab.className="card-lab"; lab.textContent="Pořadí pro výpravu (oddělená čárkou; omezení dne se píše do závorky: (pracovní) nebo (víkend))";
+    const od=document.createElement("input"); od.type="text"; od.maxLength=200; od.value=d.orders||""; od.placeholder="např. XL4, 370/1 (pracovní), 370/2 (víkend)";
     od.addEventListener("input",()=>{draft[idx].orders=od.value}); lab.appendChild(od);
     a.appendChild(row); a.appendChild(tx); a.appendChild(lab); box.appendChild(a);
   });

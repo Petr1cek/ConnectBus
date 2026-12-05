@@ -72,6 +72,33 @@ const STATES={
 };
 const $=id=>document.getElementById(id);
 const tabs=$("tabs"), grid=$("grid"), title=$("title"), selM=$("month"), selY=$("year"), bar=$("editbar"), emsg=$("editmsg"), pick=$("pick");
+// české státní svátky (pevné + Velký pátek a Velikonoční pondělí)
+function easter_(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const mo=Math.floor((h+l-7*m+114)/31), da=((h+l-7*m+114)%31)+1;
+  return new Date(Date.UTC(y,mo-1,da));
+}
+function isHoliday_(iso){
+  const y=+iso.slice(0,4), md=iso.slice(5);
+  if(["01-01","05-01","05-08","07-05","07-06","09-28","10-28","11-17","12-24","12-25","12-26"].indexOf(md)>=0) return true;
+  const e=easter_(y), t=Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10)), day=86400000;
+  return t===e.getTime()+day || (y>=2016 && t===e.getTime()-2*day);
+}
+// druh dne: "off" = sobota, neděle, svátek; "work" = pracovní den
+function dayKind_(iso){
+  const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
+  return (w===0||w===6||isHoliday_(iso))?"off":"work";
+}
+// pořadí ve tvaru "XL4, 370/1 (pracovní), 370/2 (víkend/svátek)"
+function parseOrders_(text){
+  return String(text||"").split(",").map(s=>s.trim()).filter(Boolean).map(tok=>{
+    const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim(), r=m?m[2].toLowerCase():"";
+    let kind="all";
+    if(/víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
+    return {name:name,kind:kind};
+  }).filter(o=>o.name);
+}
 const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),depot:(r[4]||"").trim()});
 const MONTHS=["Leden","Únor","Březen","Duben","Květen","Červen","Červenec","Srpen","Září","Říjen","Listopad","Prosinec"];
 const WD=["ne","po","út","st","čt","pá","so"];
@@ -121,7 +148,7 @@ function drawTabs(){
   });
 }
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
-const depotOrders=()=>orders[depot.toLowerCase()]||[];
+const depotOrders=()=>orders[depot.toLowerCase()]||[];   // [{name,kind}]
 
 function draw(){
   closePick();
@@ -148,12 +175,14 @@ function draw(){
   const edit=canEdit();
   const days=new Date(year,month+1,0).getDate();
   const isToday=n=>year===now.getFullYear()&&month===now.getMonth()&&n===now.getDate();
-  const cls=n=>{const w=new Date(year,month,n).getDay();return ((w===0||w===6?"we ":"")+(isToday(n)?"today":"")).trim()};
+  const off=n=>{const w=new Date(year,month,n).getDay();return w===0||w===6||isHoliday_(iso(n))};
+  const cls=n=>((off(n)?"we ":"")+(isToday(n)?"today":"")).trim();
   const table=el("table"), thead=el("thead"), hr=el("tr");
   const corner=el("th","stick"); corner.scope="col"; corner.setAttribute("aria-label","Vůz"); hr.appendChild(corner);
   for(let n=1;n<=days;n++){
     const th=el("th",cls(n)); th.scope="col";
     th.appendChild(el("span","dn",n)); th.appendChild(el("span","dw",WD[new Date(year,month,n).getDay()]));
+    if(isHoliday_(iso(n))) th.title="Státní svátek";
     if(isToday(n)) th.setAttribute("aria-label","Dnes, "+n+". "+(month+1)+".");
     hr.appendChild(th);
   }
@@ -190,9 +219,12 @@ function openPick(btn,no,n){
   closePick(); openCell=btn;
   const d=iso(n), cur=assign[no+"|"+d]||"";
   const used=new Set(Object.keys(assign).filter(k=>k.endsWith("|"+d)&&k!==no+"|"+d).map(k=>assign[k]));
-  const avail=depotOrders().filter(o=>o===cur||!used.has(o));
+  const kind=dayKind_(d);
+  const dayOrders=depotOrders().filter(o=>o.kind==="all"||o.kind===kind||o.name===cur).map(o=>o.name);
+  const avail=dayOrders.filter(o=>o===cur||!used.has(o));
   pick.appendChild(el("div","pick-h","Vůz "+no+" – "+n+". "+(month+1)+"."));
   if(!depotOrders().length) pick.appendChild(el("div","none","Pro tuto provozovnu nejsou zadána pořadí (doplňte je v Provozovnách)."));
+  else if(!dayOrders.length) pick.appendChild(el("div","none","Pro tento den (" + (kind==="off"?"víkend/svátek":"pracovní den") + ") není žádné pořadí."));
   else if(!avail.length) pick.appendChild(el("div","none","Všechna pořadí jsou ten den vypravena."));
   avail.forEach(o=>{
     const b=el("button",o===cur?"sel":"",o); b.type="button"; b.setAttribute("role","menuitem");
@@ -248,6 +280,7 @@ $("saveEdit").onclick=async function(){
     if(j.ok){base={...assign};say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
     else if(j.error==="nomonth"){say("Výprava na tento měsíc ještě není vytvořena – obnovte stránku.")}
+    else if(j.error==="day"){say("Některé pořadí nejezdí v daný typ dne (pracovní den / víkend a svátek).")}
     else if(j.error==="conflict"){say("Některé pořadí je ten den vypraveno dvakrát – změnu opravte.")}
     else say("Uložení se nepovedlo (je v Apps Scriptu nová verze skriptu?).");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
@@ -276,7 +309,7 @@ async function loadOrders(){
   if(!window.CB_API) return;
   try{
     const r=await fetch(window.CB_API+"?action=depots"); const j=await r.json();
-    if(Array.isArray(j.rows)) j.rows.forEach(x=>{orders[String(x[0]||"").trim().toLowerCase()]=String(x[2]||"").split(",").map(s=>s.trim()).filter(Boolean)});
+    if(Array.isArray(j.rows)) j.rows.forEach(x=>{orders[String(x[0]||"").trim().toLowerCase()]=parseOrders_(x[2])});
   }catch(e){}
 }
 try{depot=sessionStorage.getItem("cb-dp-depot")||""}catch(e){}

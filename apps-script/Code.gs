@@ -195,15 +195,22 @@ function saveDispatch_(d){
   let allowed = null;
   if (dn > 1){
     dep.getRange(2, 1, dn - 1, 3).getDisplayValues().forEach(r => {
-      if (String(r[0]).trim().toLowerCase() === depot.toLowerCase())
-        allowed = String(r[2]).split(",").map(x => x.trim()).filter(Boolean);
+      if (String(r[0]).trim().toLowerCase() === depot.toLowerCase()) allowed = parseOrders_(r[2]);
     });
   }
   if (!allowed) return json_({ error: "bad" });
+  // už uložené záznamy tohoto měsíce (u nich se omezení dne znovu nekontroluje)
+  const dsh = dispatchSheet_(), dl = dsh.getLastRow(), existing = {};
+  if (dl > 1) dsh.getRange(2, 1, dl - 1, 4).getDisplayValues().forEach(r => {
+    if (String(r[0]).toLowerCase() === depot.toLowerCase() && String(r[1]).indexOf(month) === 0) existing[r[1] + "|" + r[2] + "|" + r[3]] = true;
+  });
   const seenOrder = {}, seenCar = {}, clean = [];
   for (const r of d.rows){
     const date = String(r && r[0] || ""), no = String(r && r[1] || "").trim().slice(0, 50), ord = String(r && r[2] || "").trim();
-    if (date.indexOf(month) !== 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !no || allowed.indexOf(ord) < 0) return json_({ error: "bad" });
+    if (date.indexOf(month) !== 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !no) return json_({ error: "bad" });
+    const def = allowed.find(o => o.name === ord);
+    if (!def) return json_({ error: "bad" });
+    if (!existing[date + "|" + no + "|" + ord] && def.kind !== "all" && def.kind !== dayKind_(date)) return json_({ error: "day" });
     if (seenOrder[date + "|" + ord] || seenCar[date + "|" + no]) return json_({ error: "conflict" });
     seenOrder[date + "|" + ord] = seenCar[date + "|" + no] = true;
     clean.push([depot, date, no, ord]);
@@ -243,4 +250,32 @@ function createMonth_(d){
     }
   } finally { lock.releaseLock(); }
   return json_({ ok: true, user: who });
+}
+
+// české státní svátky (pevné + Velký pátek a Velikonoční pondělí)
+function easter_(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const mo=Math.floor((h+l-7*m+114)/31), da=((h+l-7*m+114)%31)+1;
+  return new Date(Date.UTC(y,mo-1,da));
+}
+function isHoliday_(iso){
+  const y=+iso.slice(0,4), md=iso.slice(5);
+  if(["01-01","05-01","05-08","07-05","07-06","09-28","10-28","11-17","12-24","12-25","12-26"].indexOf(md)>=0) return true;
+  const e=easter_(y), t=Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10)), day=86400000;
+  return t===e.getTime()+day || (y>=2016 && t===e.getTime()-2*day);
+}
+// druh dne: "off" = sobota, neděle, svátek; "work" = pracovní den
+function dayKind_(iso){
+  const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
+  return (w===0||w===6||isHoliday_(iso))?"off":"work";
+}
+// pořadí ve tvaru "XL4, 370/1 (pracovní), 370/2 (víkend/svátek)"
+function parseOrders_(text){
+  return String(text||"").split(",").map(s=>s.trim()).filter(Boolean).map(tok=>{
+    const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim(), r=m?m[2].toLowerCase():"";
+    let kind="all";
+    if(/víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
+    return {name:name,kind:kind};
+  }).filter(o=>o.name);
 }
