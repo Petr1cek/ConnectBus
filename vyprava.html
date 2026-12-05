@@ -40,6 +40,7 @@
     <h2 class="dp-title" id="title" aria-live="polite"></h2>
     <div class="table dp-grid" id="grid"><p class="empty-msg">Načítám vozový park…</p></div>
     <div class="pick" id="pick" role="menu" hidden></div>
+    <span class="tip wrap" id="tip-hol" role="tooltip"></span>
   </section>
 </div></div>
 <footer>
@@ -79,12 +80,16 @@ function easter_(y){
   const mo=Math.floor((h+l-7*m+114)/31), da=((h+l-7*m+114)%31)+1;
   return new Date(Date.UTC(y,mo-1,da));
 }
-function isHoliday_(iso){
+const HOLS={"01-01":"Nový rok, Den obnovy samostatného českého státu","05-01":"Svátek práce","05-08":"Den vítězství","07-05":"Den slovanských věrozvěstů Cyrila a Metoděje","07-06":"Den upálení mistra Jana Husa","09-28":"Den české státnosti","10-28":"Den vzniku samostatného československého státu","11-17":"Den boje za svobodu a demokracii","12-24":"Štědrý den","12-25":"1. svátek vánoční","12-26":"2. svátek vánoční"};
+function holidayName_(iso){
   const y=+iso.slice(0,4), md=iso.slice(5);
-  if(["01-01","05-01","05-08","07-05","07-06","09-28","10-28","11-17","12-24","12-25","12-26"].indexOf(md)>=0) return true;
+  if(HOLS[md]) return HOLS[md];
   const e=easter_(y), t=Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10)), day=86400000;
-  return t===e.getTime()+day || (y>=2016 && t===e.getTime()-2*day);
+  if(t===e.getTime()+day) return "Velikonoční pondělí";
+  if(y>=2016&&t===e.getTime()-2*day) return "Velký pátek";
+  return "";
 }
+const isHoliday_=iso=>!!holidayName_(iso);
 // druh dne: "off" = sobota, neděle, svátek; "work" = pracovní den
 function dayKind_(iso){
   const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
@@ -182,7 +187,12 @@ function draw(){
   for(let n=1;n<=days;n++){
     const th=el("th",cls(n)); th.scope="col";
     th.appendChild(el("span","dn",n)); th.appendChild(el("span","dw",WD[new Date(year,month,n).getDay()]));
-    if(isHoliday_(iso(n))) th.title="Státní svátek";
+    const hn=holidayName_(iso(n));
+    if(hn){
+      th.classList.add("hol"); th.tabIndex=0; th.setAttribute("aria-describedby","tip-hol");
+      const show=()=>showHol(th,hn); th.onmouseenter=show; th.onfocus=show; th.onmouseleave=hideHol; th.onblur=hideHol;
+      th.onclick=show;
+    }
     if(isToday(n)) th.setAttribute("aria-label","Dnes, "+n+". "+(month+1)+".");
     hr.appendChild(th);
   }
@@ -209,6 +219,18 @@ function draw(){
 }
 
 // nabídka pořadí u políčka
+// vysvětlivka u státního svátku
+const holTip=$("tip-hol");
+function showHol(th,name){
+  holTip.textContent=name; holTip.classList.add("on");
+  const r=th.getBoundingClientRect(), w=holTip.offsetWidth;
+  let left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8));
+  holTip.style.left=left+"px"; holTip.style.top=(r.bottom+8)+"px";
+}
+function hideHol(){holTip.classList.remove("on")}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")hideHol()});
+document.addEventListener("click",e=>{if(!(e.target.closest&&e.target.closest("th.hol")))hideHol()});
+window.addEventListener("scroll",hideHol,{passive:true,capture:true});
 function closePick(refocus){
   pick.hidden=true; pick.innerHTML="";
   if(refocus&&openCell&&document.contains(openCell)) openCell.focus();

@@ -228,3 +228,7 @@ header.top nav a:first-child{margin-left:0}
 .empty-msg p{margin:0 0 12px}
 .empty-msg .hint{font-size:.88rem;margin:0}
 .empty-msg .btn{margin-top:4px}
+.tip.wrap{width:max-content;white-space:normal;max-width:min(300px,90vw);text-align:left;line-height:1.35}
+.dp-grid thead th.hol{cursor:help}
+.dp-grid thead th.hol .dn{text-decoration:underline dotted var(--yellow);text-decoration-thickness:2px;text-underline-offset:3px}
+.dp-grid thead th.hol:focus-visible{outline:3px solid var(--yellow);outline-offset:-3px}
