@@ -51,7 +51,7 @@
 const $=id=>document.getElementById(id);
 const box=$("cards"), bar=$("editbar"), emsg=$("editmsg"), notice=$("notice");
 let list=[], loaded=false, settled=false, editing=false, draft=[], warned=false;
-const toObj=r=>({name:String(r[0]||"").trim(),text:String(r[1]||"")});
+const toObj=r=>({name:String(r[0]||"").trim(),text:String(r[1]||""),orders:String(r[2]||"")});
 const clone=l=>l.map(v=>({...v}));
 const auth=()=>window.cbAuth&&window.cbAuth.get();
 const wantEdit=()=>!!auth()&&window.cbAuth.editing();
@@ -87,7 +87,10 @@ function renderEdit(){
     row.appendChild(n); row.appendChild(del);
     const tx=document.createElement("textarea"); tx.rows=4; tx.maxLength=1000; tx.value=d.text; tx.placeholder="Krátký text (každý řádek se zobrazí zvlášť)";
     tx.setAttribute("aria-label","Krátký text, "+(idx+1)); tx.addEventListener("input",()=>{draft[idx].text=tx.value});
-    a.appendChild(row); a.appendChild(tx); box.appendChild(a);
+    const lab=document.createElement("label"); lab.className="card-lab"; lab.textContent="Pořadí pro výpravu (oddělená čárkou)";
+    const od=document.createElement("input"); od.type="text"; od.maxLength=200; od.value=d.orders||""; od.placeholder="např. XL4, XR22, XS32, XR23";
+    od.addEventListener("input",()=>{draft[idx].orders=od.value}); lab.appendChild(od);
+    a.appendChild(row); a.appendChild(tx); a.appendChild(lab); box.appendChild(a);
   });
 }
 function enterEdit(){
@@ -101,17 +104,17 @@ function sync(){
     else if(settled&&!warned){warned=true;flash("Editace provozoven zatím není dostupná – data se nenačetla (zkontrolujte, zda je v Apps Scriptu nová verze skriptu).")}
   } else if(editing) exitEdit();
 }
-$("addRow").onclick=()=>{draft.push({name:"",text:""});renderEdit();const l=box.lastElementChild.querySelector("input");if(l)l.focus()};
+$("addRow").onclick=()=>{draft.push({name:"",text:"",orders:""});renderEdit();const l=box.lastElementChild.querySelector("input");if(l)l.focus()};
 $("cancelEdit").onclick=()=>{
   if(dirty()&&!confirm("Zahodit neuložené změny?")) return;
   draft=clone(list); renderEdit(); say("Změny zahozeny.");
 };
 $("saveEdit").onclick=async function(){
   const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
-  const clean=draft.map(d=>({name:d.name.trim(),text:d.text.trim()})).filter(d=>d.name||d.text);
+  const clean=draft.map(d=>({name:d.name.trim(),text:d.text.trim(),orders:(d.orders||"").split(",").map(x=>x.trim()).filter(Boolean).join(", ")})).filter(d=>d.name||d.text||d.orders);
   const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
   try{
-    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text])})});
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text,d.orders])})});
     const j=await r.json();
     if(j.ok){list=clean;draft=clone(list);renderEdit();say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}

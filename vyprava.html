@@ -32,8 +32,14 @@
         <button type="button" class="btn" id="today">Tento měsíc</button>
       </div>
     </div>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div class="edit-bar" id="editbar" hidden>
+      <strong>Editační režim</strong><span id="editmsg" role="status"></span>
+      <div class="edit-actions"><button type="button" class="btn" id="cancelEdit">Zahodit změny</button><button type="button" class="btn primary" id="saveEdit">Uložit změny</button></div>
+    </div>
     <h2 class="dp-title" id="title" aria-live="polite"></h2>
     <div class="table dp-grid" id="grid"><p class="empty-msg">Načítám vozový park…</p></div>
+    <div class="pick" id="pick" role="menu" hidden></div>
   </section>
 </div></div>
 <footer>
@@ -65,20 +71,32 @@ const STATES={
   "v dílně":{cls:"s-shop",label:"V dílně"},"muzejní":{cls:"s-museum",label:"Muzejní"}
 };
 const $=id=>document.getElementById(id);
-const tabs=$("tabs"), grid=$("grid"), title=$("title"), selM=$("month"), selY=$("year");
+const tabs=$("tabs"), grid=$("grid"), title=$("title"), selM=$("month"), selY=$("year"), bar=$("editbar"), emsg=$("editmsg"), pick=$("pick");
 const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),depot:(r[4]||"").trim()});
 const MONTHS=["Leden","Únor","Březen","Duben","Květen","Červen","Červenec","Srpen","Září","Říjen","Listopad","Prosinec"];
 const WD=["ne","po","út","st","čt","pá","so"];
 const now=new Date();
-let fleet=[], depot="", loaded=false, year=now.getFullYear(), month=now.getMonth();
+let fleet=[], orders={}, depot="", loaded=false, year=now.getFullYear(), month=now.getMonth();
+let base={}, assign={}, dispLoaded=false, loadSeq=0, openCell=null;   // výpravy: klíč "evč|RRRR-MM-DD" -> pořadí
+
+const auth=()=>window.cbAuth&&window.cbAuth.get();
+const canEdit=()=>!!window.CB_API&&!!auth()&&window.cbAuth.editing()&&dispLoaded&&!!depot;
+const norm=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+const dirty=()=>canEdit()&&norm(assign)!==norm(base);
+const say=t=>{emsg.textContent=t};
+const ym=()=>year+"-"+String(month+1).padStart(2,"0");
+const iso=n=>ym()+"-"+String(n).padStart(2,"0");
+window.cbCanLeaveEdit=()=>!dirty()||confirm("Zahodit neuložené změny výpravy?");
+const guard=()=>!dirty()||confirm("Zahodit neuložené změny výpravy?");
 
 // výběr měsíce a roku
 MONTHS.forEach((m,i)=>{const o=document.createElement("option");o.value=i;o.textContent=m;selM.appendChild(o)});
 for(let y=now.getFullYear()-3;y<=now.getFullYear()+5;y++){const o=document.createElement("option");o.value=y;o.textContent=y;selY.appendChild(o)}
-function setMonth(y,m){
+function setMonth(y,m,force){
+  if(!force&&!guard()){selM.value=month;selY.value=year;return}
   const d=new Date(y,m,1); year=d.getFullYear(); month=d.getMonth();
   if(![...selY.options].some(o=>+o.value===year)){const o=document.createElement("option");o.value=year;o.textContent=year;selY.appendChild(o);[...selY.options].sort((a,b)=>a.value-b.value).forEach(x=>selY.appendChild(x))}
-  selM.value=month; selY.value=year; draw();
+  selM.value=month; selY.value=year; loadDispatch();
 }
 $("prev").onclick=()=>setMonth(year,month-1);
 $("next").onclick=()=>setMonth(year,month+1);
@@ -98,24 +116,29 @@ function drawTabs(){
   ds.forEach(d=>{
     const b=document.createElement("button"); b.type="button"; b.className="dp-tab"; b.textContent=d;
     b.setAttribute("role","tab"); b.setAttribute("aria-selected",d===depot);
-    b.onclick=()=>{depot=d;try{sessionStorage.setItem("cb-dp-depot",d)}catch(e){}drawTabs();draw()};
+    b.onclick=()=>{if(d===depot||!guard())return;depot=d;try{sessionStorage.setItem("cb-dp-depot",d)}catch(e){}drawTabs();loadDispatch()};
     tabs.appendChild(b);
   });
 }
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const depotOrders=()=>orders[depot.toLowerCase()]||[];
+
 function draw(){
+  closePick();
   title.textContent=(depot?depot+" – ":"")+MONTHS[month].toLowerCase()+" "+year;
+  bar.hidden=!canEdit();
   grid.innerHTML="";
   if(!loaded) {grid.appendChild(el("p","empty-msg","Načítám vozový park…"));return}
-  const list=fleet.filter(v=>v.depot.toLowerCase()===depot.toLowerCase()).sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
+  const list=fleet.filter(v=>v.no&&v.depot.toLowerCase()===depot.toLowerCase()).sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
   if(!list.length){grid.appendChild(el("p","empty-msg","Pro tuto provozovnu zatím nejsou žádná vozidla."));return}
+  const edit=canEdit();
   const days=new Date(year,month+1,0).getDate();
   const isToday=n=>year===now.getFullYear()&&month===now.getMonth()&&n===now.getDate();
-  const cls=n=>{const w=new Date(year,month,n).getDay();return (w===0||w===6?"we ":"")+(isToday(n)?"today":"")};
+  const cls=n=>{const w=new Date(year,month,n).getDay();return ((w===0||w===6?"we ":"")+(isToday(n)?"today":"")).trim()};
   const table=el("table"), thead=el("thead"), hr=el("tr");
-  const corner=el("th","stick","Evidenční číslo"); corner.scope="col"; hr.appendChild(corner);
+  const corner=el("th","stick"); corner.scope="col"; corner.setAttribute("aria-label","Vůz"); hr.appendChild(corner);
   for(let n=1;n<=days;n++){
-    const th=el("th",cls(n).trim()); th.scope="col";
+    const th=el("th",cls(n)); th.scope="col";
     th.appendChild(el("span","dn",n)); th.appendChild(el("span","dw",WD[new Date(year,month,n).getDay()]));
     if(isToday(n)) th.setAttribute("aria-label","Dnes, "+n+". "+(month+1)+".");
     hr.appendChild(th);
@@ -124,13 +147,95 @@ function draw(){
   const tb=el("tbody");
   list.forEach(v=>{
     const tr=el("tr"), th=el("th","stick rowh"); th.scope="row";
-    th.appendChild(el("b",null,v.no||"–")); th.appendChild(el("small",null,v.type));
+    th.appendChild(el("b",null,v.no)); th.appendChild(el("small",null,v.type));
     tr.appendChild(th);
-    for(let n=1;n<=days;n++) tr.appendChild(el("td",cls(n).trim()));
+    for(let n=1;n<=days;n++){
+      const td=el("td",cls(n)), val=assign[v.no+"|"+iso(n)]||"";
+      if(edit){
+        const b=el("button","cell",val); b.type="button";
+        b.setAttribute("aria-label","Vůz "+v.no+", "+n+". "+(month+1)+".: "+(val||"nevypraveno"));
+        b.setAttribute("aria-haspopup","menu");
+        b.onclick=()=>openPick(b,v.no,n);
+        td.appendChild(b);
+      } else if(val){td.textContent=val;td.classList.add("ord")}
+      tr.appendChild(td);
+    }
     tb.appendChild(tr);
   });
   table.appendChild(tb); grid.appendChild(table);
 }
+
+// nabídka pořadí u políčka
+function closePick(refocus){
+  pick.hidden=true; pick.innerHTML="";
+  if(refocus&&openCell&&document.contains(openCell)) openCell.focus();
+  openCell=null;
+}
+function openPick(btn,no,n){
+  if(openCell===btn){closePick(true);return}
+  closePick(); openCell=btn;
+  const d=iso(n), cur=assign[no+"|"+d]||"";
+  const used=new Set(Object.keys(assign).filter(k=>k.endsWith("|"+d)&&k!==no+"|"+d).map(k=>assign[k]));
+  const avail=depotOrders().filter(o=>o===cur||!used.has(o));
+  pick.appendChild(el("div","pick-h","Vůz "+no+" – "+n+". "+(month+1)+"."));
+  if(!depotOrders().length) pick.appendChild(el("div","none","Pro tuto provozovnu nejsou zadána pořadí (doplňte je v Provozovnách)."));
+  else if(!avail.length) pick.appendChild(el("div","none","Všechna pořadí jsou ten den vypravena."));
+  avail.forEach(o=>{
+    const b=el("button",o===cur?"sel":"",o); b.type="button"; b.setAttribute("role","menuitem");
+    b.onclick=()=>{assign[no+"|"+d]=o;draw();focusCell(no,n)};
+    pick.appendChild(b);
+  });
+  if(cur){
+    const x=el("button","clr","Zrušit výpravu"); x.type="button"; x.setAttribute("role","menuitem");
+    x.onclick=()=>{delete assign[no+"|"+d];draw();focusCell(no,n)};
+    pick.appendChild(x);
+  }
+  pick.hidden=false;
+  const r=btn.getBoundingClientRect(), w=pick.offsetWidth, h=pick.offsetHeight;
+  let left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8));
+  let top=r.bottom+6; if(top+h>innerHeight-8) top=Math.max(8,r.top-h-6);
+  pick.style.left=left+"px"; pick.style.top=top+"px";
+  const f=pick.querySelector("button"); if(f) f.focus();
+}
+function focusCell(no,n){
+  const rows=[...grid.querySelectorAll("tbody tr")], r=rows.find(x=>x.firstChild.firstChild.textContent===no);
+  const c=r&&r.children[n]&&r.children[n].querySelector("button"); if(c)c.focus();
+}
+document.addEventListener("click",e=>{if(!pick.hidden&&!pick.contains(e.target)&&!(e.target.closest&&e.target.closest(".cell")))closePick()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!pick.hidden){closePick(true)}});
+window.addEventListener("scroll",()=>closePick(),true);
+
+async function loadDispatch(){
+  const seq=++loadSeq; dispLoaded=false; base={}; assign={}; say("");
+  draw();
+  if(!window.CB_API||!depot){return}
+  try{
+    const r=await fetch(window.CB_API+"?action=dispatch&depot="+encodeURIComponent(depot)+"&month="+ym());
+    const j=await r.json(); if(seq!==loadSeq) return;
+    if(!Array.isArray(j.rows)) throw 0;
+    j.rows.forEach(x=>{base[x[1]+"|"+x[0]]=x[2]});
+    assign={...base}; dispLoaded=true; draw();
+  }catch(e){ if(seq===loadSeq){say("Výpravu se nepodařilo načíst.")} }
+}
+window.addEventListener("cb-auth-change",()=>{assign={...base};draw()});
+window.addEventListener("cb-edit-change",()=>{assign={...base};draw()});
+window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue=""}});
+$("cancelEdit").onclick=()=>{ if(dirty()&&!confirm("Zahodit neuložené změny výpravy?")) return; assign={...base}; draw(); say("Změny zahozeny.") };
+$("saveEdit").onclick=async function(){
+  const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
+  const rows=Object.keys(assign).map(k=>{const [no,d]=k.split("|");return [d,no,assign[k]]}).sort();
+  const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
+  try{
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDispatch",token:a.token,depot:depot,month:ym(),rows:rows})});
+    const j=await r.json();
+    if(j.ok){base={...assign};say("Změny byly uloženy.")}
+    else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
+    else if(j.error==="conflict"){say("Některé pořadí je ten den vypraveno dvakrát – změnu opravte.")}
+    else say("Uložení se nepovedlo (je v Apps Scriptu nová verze skriptu?).");
+  }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
+  btns.forEach(b=>b.disabled=false);
+};
+
 async function load(){
   if(window.CB_API){
     try{const r=await fetch(window.CB_API+"?action=list");const j=await r.json();if(Array.isArray(j.rows))return j.rows}catch(e){}
@@ -138,11 +243,18 @@ async function load(){
   const r=await fetch(SHEET_CSV_URL); if(!r.ok) throw 0;
   return parseCSV(await r.text()).slice(1);
 }
+async function loadOrders(){
+  if(!window.CB_API) return;
+  try{
+    const r=await fetch(window.CB_API+"?action=depots"); const j=await r.json();
+    if(Array.isArray(j.rows)) j.rows.forEach(x=>{orders[String(x[0]||"").trim().toLowerCase()]=String(x[2]||"").split(",").map(s=>s.trim()).filter(Boolean)});
+  }catch(e){}
+}
 try{depot=sessionStorage.getItem("cb-dp-depot")||""}catch(e){}
-setMonth(year,month);
-load().then(r=>{
+selM.value=month; selY.value=year; draw();
+Promise.all([load(),loadOrders()]).then(([r])=>{
   fleet=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
-  loaded=true; drawTabs(); draw();
+  loaded=true; drawTabs(); loadDispatch();
 }).catch(()=>{grid.innerHTML="";grid.appendChild(el("p","empty-msg","Vozový park se nepodařilo načíst."))});
 </script>
 </body>

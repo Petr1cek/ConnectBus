@@ -209,3 +209,19 @@ header.top nav a:first-child{margin-left:0}
   .dp-grid .rowh small{max-width:96px}
   .dp-grid thead .stick{font-size:.75rem;white-space:normal}
 }
+
+/* výprava – editace políček */
+.dp-grid td.ord{font-weight:800;font-size:.8rem;color:var(--ink)}
+.dp-grid td .cell{display:block;width:100%;height:54px;background:transparent;border:0;padding:0;cursor:pointer;font:800 .8rem Montserrat,system-ui,sans-serif;color:var(--ink)}
+.dp-grid td .cell:hover{background:rgba(246,182,0,.3)}
+.dp-grid td .cell:focus-visible{outline:3px solid var(--yellow);outline-offset:-3px}
+.pick{position:fixed;z-index:60;min-width:160px;max-width:260px;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--yellow);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.pick[hidden]{display:none}
+.pick-h{font-size:.75rem;font-weight:600;color:var(--muted);padding:2px 6px 4px}
+.pick .none{font-size:.85rem;color:var(--muted);padding:6px}
+.pick button{font:700 .92rem Montserrat,system-ui,sans-serif;text-align:left;color:var(--ink);background:transparent;border:0;border-radius:6px;padding:9px 12px;cursor:pointer}
+.pick button:hover,.pick button:focus-visible{background:rgba(246,182,0,.28);outline:none}
+.pick button.sel{background:var(--yellow);color:#1f3154}
+.pick button.clr{font-weight:600;color:var(--muted);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
+.card-lab{display:flex;flex-direction:column;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.card-edit .card-lab input{font-size:.92rem;font-weight:500}

@@ -8,6 +8,8 @@ const COLS = 9;                // Typ, Ev. č., SPZ, Rok, Provozovna, Nátěr, S
 const MAX_ROWS = 500;
 const DEPOT_SHEET = "Provozovny";   // list s provozovnami (vytvoří se sám, pokud neexistuje)
 const MAX_DEPOTS = 50;
+const DISPATCH_SHEET = "Výprava";   // list s výpravou (vytvoří se sám): Provozovna | Datum | Evidenční číslo | Pořadí
+const DEFAULT_ORDERS = { "nad": "XL4, XR22, XS32, XR23" };   // jednorázové předvyplnění pořadí v listu Provozovny
 const TOKEN_SECONDS = 6 * 60 * 60;   // přihlášení platí 6 hodin
 
 function json_(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -32,7 +34,15 @@ function doGet(e){
   }
   if (e && e.parameter && e.parameter.action === "depots"){
     const sh = depotSheet_(), n = sh.getLastRow();
-    const rows = n > 1 ? sh.getRange(2, 1, n - 1, 2).getDisplayValues() : [];
+    const rows = n > 1 ? sh.getRange(2, 1, n - 1, 3).getDisplayValues() : [];
+    return json_({ rows: rows });
+  }
+  if (e && e.parameter && e.parameter.action === "dispatch"){
+    const depot = String(e.parameter.depot || "").toLowerCase(), month = String(e.parameter.month || "");
+    const sh = dispatchSheet_(), n = sh.getLastRow();
+    const all = n > 1 ? sh.getRange(2, 1, n - 1, 4).getDisplayValues() : [];
+    const rows = all.filter(r => String(r[0]).toLowerCase() === depot && String(r[1]).indexOf(month) === 0)
+                    .map(r => [r[1], r[2], r[3]]);
     return json_({ rows: rows });
   }
   return json_({ error: "unknown" });
@@ -44,8 +54,30 @@ function depotSheet_(){
   let s = ss.getSheetByName(DEPOT_SHEET);
   if (!s){
     s = ss.insertSheet(DEPOT_SHEET);
-    s.getRange(1, 1, 1, 2).setValues([["Název", "Text"]]);
-    s.getRange(2, 1, 1, 2).setNumberFormat("@").setValues([["NAD", "Oblast: Česká Lípa – Doksy, Mělník – Štětí\nLinky: XL4, XR22, XS32, XR23\nPočet vozidel: zatím 4"]]);
+    s.getRange(1, 1, 1, 3).setValues([["Název", "Text", "Pořadí"]]);
+    s.getRange(2, 1, 1, 3).setNumberFormat("@").setValues([["NAD", "Oblast: Česká Lípa – Doksy, Mělník – Štětí\nLinky: XL4, XR22, XS32, XR23\nPočet vozidel: zatím 4", DEFAULT_ORDERS.nad]]);
+  } else if (!String(s.getRange(1, 3).getValue()).trim()){
+    // jednorázová úprava staršího listu: přidání sloupce Pořadí
+    s.getRange(1, 3).setValue("Pořadí");
+    const n = s.getLastRow();
+    if (n > 1){
+      const names = s.getRange(2, 1, n - 1, 1).getValues();
+      names.forEach((r, i) => {
+        const d = DEFAULT_ORDERS[String(r[0]).trim().toLowerCase()];
+        if (d) s.getRange(i + 2, 3).setNumberFormat("@").setValue(d);
+      });
+    }
+  }
+  return s;
+}
+
+function dispatchSheet_(){
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let s = ss.getSheetByName(DISPATCH_SHEET);
+  if (!s){
+    s = ss.insertSheet(DISPATCH_SHEET);
+    s.getRange(1, 1, 1, 4).setValues([["Provozovna", "Datum", "Evidenční číslo", "Pořadí"]]);
+    s.getRange("A:D").setNumberFormat("@");
   }
   return s;
 }
@@ -56,6 +88,7 @@ function doPost(e){
   if (d.action === "login") return login_(d);
   if (d.action === "save") return save_(d);
   if (d.action === "saveDepots") return saveDepots_(d);
+  if (d.action === "saveDispatch") return saveDispatch_(d);
   return json_({ error: "unknown" });
 }
 
@@ -104,17 +137,59 @@ function saveDepots_(d){
   if (!Array.isArray(d.rows) || d.rows.length > MAX_DEPOTS) return json_({ error: "bad" });
   const rows = d.rows.map(r => [
     String((r && r[0]) == null ? "" : r[0]).slice(0, 100),
-    String((r && r[1]) == null ? "" : r[1]).slice(0, 1000)
+    String((r && r[1]) == null ? "" : r[1]).slice(0, 1000),
+    String((r && r[2]) == null ? "" : r[2]).slice(0, 200)
   ]);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const sh = depotSheet_(), last = sh.getLastRow();
-    if (last > 1) sh.getRange(2, 1, last - 1, 2).clearContent();
+    if (last > 1) sh.getRange(2, 1, last - 1, 3).clearContent();
     if (rows.length){
-      const rg = sh.getRange(2, 1, rows.length, 2);
+      const rg = sh.getRange(2, 1, rows.length, 3);
       rg.setNumberFormat("@");
       rg.setValues(rows);
+    }
+  } finally { lock.releaseLock(); }
+  return json_({ ok: true, user: who });
+}
+
+// Uložení výpravy jedné provozovny na jeden měsíc: rows = [[datum "RRRR-MM-DD", evidenční číslo, pořadí], ...]
+function saveDispatch_(d){
+  const who = CacheService.getScriptCache().get("t_" + String(d.token || ""));
+  if (!who) return json_({ error: "auth" });
+  const depot = String(d.depot || "").trim().slice(0, 100), month = String(d.month || "");
+  if (!depot || !/^\d{4}-\d{2}$/.test(month) || !Array.isArray(d.rows) || d.rows.length > 3500) return json_({ error: "bad" });
+  // povolená pořadí provozovny (sloupec C v listu Provozovny)
+  const dep = depotSheet_(), dn = dep.getLastRow();
+  let allowed = null;
+  if (dn > 1){
+    dep.getRange(2, 1, dn - 1, 3).getDisplayValues().forEach(r => {
+      if (String(r[0]).trim().toLowerCase() === depot.toLowerCase())
+        allowed = String(r[2]).split(",").map(x => x.trim()).filter(Boolean);
+    });
+  }
+  if (!allowed) return json_({ error: "bad" });
+  const seenOrder = {}, seenCar = {}, clean = [];
+  for (const r of d.rows){
+    const date = String(r && r[0] || ""), no = String(r && r[1] || "").trim().slice(0, 50), ord = String(r && r[2] || "").trim();
+    if (date.indexOf(month) !== 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !no || allowed.indexOf(ord) < 0) return json_({ error: "bad" });
+    if (seenOrder[date + "|" + ord] || seenCar[date + "|" + no]) return json_({ error: "conflict" });
+    seenOrder[date + "|" + ord] = seenCar[date + "|" + no] = true;
+    clean.push([depot, date, no, ord]);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = dispatchSheet_(), last = sh.getLastRow();
+    const old = last > 1 ? sh.getRange(2, 1, last - 1, 4).getDisplayValues() : [];
+    const keep = old.filter(r => !(String(r[0]).toLowerCase() === depot.toLowerCase() && String(r[1]).indexOf(month) === 0));
+    const out = keep.concat(clean);
+    if (last > 1) sh.getRange(2, 1, last - 1, 4).clearContent();
+    if (out.length){
+      const rg = sh.getRange(2, 1, out.length, 4);
+      rg.setNumberFormat("@");
+      rg.setValues(out);
     }
   } finally { lock.releaseLock(); }
   return json_({ ok: true, user: who });
