@@ -8,6 +8,7 @@ const COLS = 9;                // Typ, Ev. č., SPZ, Rok, Provozovna, Nátěr, S
 const MAX_ROWS = 500;
 const DEPOT_SHEET = "Provozovny";   // list s provozovnami (vytvoří se sám, pokud neexistuje)
 const MAX_DEPOTS = 50;
+const MONTHS_SHEET = "Měsíce výpravy";   // seznam vytvořených měsíců (vytvoří se sám)
 const DISPATCH_SHEET = "Výprava";   // list s výpravou (vytvoří se sám): Provozovna | Datum | Evidenční číslo | Pořadí
 const DEFAULT_ORDERS = { "nad": "XL4, XR22, XS32, XR23" };   // jednorázové předvyplnění pořadí v listu Provozovny
 const TOKEN_SECONDS = 6 * 60 * 60;   // přihlášení platí 6 hodin
@@ -43,7 +44,7 @@ function doGet(e){
     const all = n > 1 ? sh.getRange(2, 1, n - 1, 4).getDisplayValues() : [];
     const rows = all.filter(r => String(r[0]).toLowerCase() === depot && String(r[1]).indexOf(month) === 0)
                     .map(r => [r[1], r[2], r[3]]);
-    return json_({ rows: rows });
+    return json_({ rows: rows, created: monthCreated_(month) });
   }
   return json_({ error: "unknown" });
 }
@@ -71,6 +72,24 @@ function depotSheet_(){
   return s;
 }
 
+function monthsSheet_(){
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let s = ss.getSheetByName(MONTHS_SHEET);
+  if (!s){
+    s = ss.insertSheet(MONTHS_SHEET);
+    s.getRange(1, 1, 1, 3).setValues([["Měsíc", "Vytvořil", "Vytvořeno"]]);
+    s.getRange("A:C").setNumberFormat("@");
+  }
+  return s;
+}
+// měsíc je vytvořený, pokud je v seznamu, nebo pokud už pro něj existují záznamy výpravy (starší data)
+function monthCreated_(month){
+  const ms = monthsSheet_(), mn = ms.getLastRow();
+  if (mn > 1 && ms.getRange(2, 1, mn - 1, 1).getDisplayValues().some(r => String(r[0]).trim() === month)) return true;
+  const ds = dispatchSheet_(), dn = ds.getLastRow();
+  return dn > 1 && ds.getRange(2, 2, dn - 1, 1).getDisplayValues().some(r => String(r[0]).indexOf(month) === 0);
+}
+
 function dispatchSheet_(){
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let s = ss.getSheetByName(DISPATCH_SHEET);
@@ -89,6 +108,7 @@ function doPost(e){
   if (d.action === "save") return save_(d);
   if (d.action === "saveDepots") return saveDepots_(d);
   if (d.action === "saveDispatch") return saveDispatch_(d);
+  if (d.action === "createMonth") return createMonth_(d);
   return json_({ error: "unknown" });
 }
 
@@ -160,6 +180,7 @@ function saveDispatch_(d){
   if (!who) return json_({ error: "auth" });
   const depot = String(d.depot || "").trim().slice(0, 100), month = String(d.month || "");
   if (!depot || !/^\d{4}-\d{2}$/.test(month) || !Array.isArray(d.rows) || d.rows.length > 3500) return json_({ error: "bad" });
+  if (!monthCreated_(month)) return json_({ error: "nomonth" });
   // povolená pořadí provozovny (sloupec C v listu Provozovny)
   const dep = depotSheet_(), dn = dep.getLastRow();
   let allowed = null;
@@ -190,6 +211,23 @@ function saveDispatch_(d){
       const rg = sh.getRange(2, 1, out.length, 4);
       rg.setNumberFormat("@");
       rg.setValues(out);
+    }
+  } finally { lock.releaseLock(); }
+  return json_({ ok: true, user: who });
+}
+
+// Vytvoření výpravy na nový měsíc (tlačítko na webu)
+function createMonth_(d){
+  const who = CacheService.getScriptCache().get("t_" + String(d.token || ""));
+  if (!who) return json_({ error: "auth" });
+  const month = String(d.month || "");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json_({ error: "bad" });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!monthCreated_(month)){
+      const ms = monthsSheet_(), r = ms.getLastRow() + 1;
+      ms.getRange(r, 1, 1, 3).setNumberFormat("@").setValues([[month, who, new Date().toISOString()]]);
     }
   } finally { lock.releaseLock(); }
   return json_({ ok: true, user: who });

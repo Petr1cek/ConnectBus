@@ -225,3 +225,6 @@ header.top nav a:first-child{margin-left:0}
 .pick button.clr{font-weight:600;color:var(--muted);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
 .card-lab{display:flex;flex-direction:column;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted)}
 .card-edit .card-lab input{font-size:.92rem;font-weight:500}
+.empty-msg p{margin:0 0 12px}
+.empty-msg .hint{font-size:.88rem;margin:0}
+.empty-msg .btn{margin-top:4px}

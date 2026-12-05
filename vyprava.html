@@ -77,7 +77,7 @@ const MONTHS=["Leden","Únor","Březen","Duben","Květen","Červen","Červenec",
 const WD=["ne","po","út","st","čt","pá","so"];
 const now=new Date();
 let fleet=[], orders={}, depot="", loaded=false, year=now.getFullYear(), month=now.getMonth();
-let base={}, assign={}, dispLoaded=false, loadSeq=0, openCell=null;   // výpravy: klíč "evč|RRRR-MM-DD" -> pořadí
+let base={}, assign={}, dispLoaded=false, dispState="loading", loadSeq=0, openCell=null;   // dispState: loading | ok | none (měsíc není vytvořen) | error   // výpravy: klíč "evč|RRRR-MM-DD" -> pořadí
 
 const auth=()=>window.cbAuth&&window.cbAuth.get();
 const canEdit=()=>!!window.CB_API&&!!auth()&&window.cbAuth.editing()&&dispLoaded&&!!depot;
@@ -131,6 +131,20 @@ function draw(){
   if(!loaded) {grid.appendChild(el("p","empty-msg","Načítám vozový park…"));return}
   const list=fleet.filter(v=>v.no&&v.depot.toLowerCase()===depot.toLowerCase()).sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
   if(!list.length){grid.appendChild(el("p","empty-msg","Pro tuto provozovnu zatím nejsou žádná vozidla."));return}
+  if(window.CB_API&&dispState!=="ok"){
+    const box=el("div","empty-msg");
+    if(dispState==="loading") box.appendChild(el("p",null,"Načítám výpravu…"));
+    else if(dispState==="error") box.appendChild(el("p",null,"Výpravu se nepodařilo načíst."));
+    else {
+      const nm=MONTHS[month].toLowerCase()+" "+year;
+      box.appendChild(el("p",null,"Výprava na "+nm+" ještě nebyla vytvořena."));
+      if(auth()&&window.cbAuth.editing()){
+        const b=el("button","btn primary","Vytvořit výpravu na "+nm); b.type="button"; b.onclick=()=>createMonth(b);
+        box.appendChild(b);
+      } else if(auth()) box.appendChild(el("p","hint","Pro vytvoření zapněte editaci ikonou tužky v hlavičce."));
+    }
+    grid.appendChild(box); return;
+  }
   const edit=canEdit();
   const days=new Date(year,month+1,0).getDate();
   const isToday=n=>year===now.getFullYear()&&month===now.getMonth()&&n===now.getDate();
@@ -206,7 +220,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!pick.hidden){close
 window.addEventListener("scroll",()=>closePick(),true);
 
 async function loadDispatch(){
-  const seq=++loadSeq; dispLoaded=false; base={}; assign={}; say("");
+  const seq=++loadSeq; dispLoaded=false; dispState="loading"; base={}; assign={}; say("");
   draw();
   if(!window.CB_API||!depot){return}
   try{
@@ -214,8 +228,11 @@ async function loadDispatch(){
     const j=await r.json(); if(seq!==loadSeq) return;
     if(!Array.isArray(j.rows)) throw 0;
     j.rows.forEach(x=>{base[x[1]+"|"+x[0]]=x[2]});
-    assign={...base}; dispLoaded=true; draw();
-  }catch(e){ if(seq===loadSeq){say("Výpravu se nepodařilo načíst.")} }
+    assign={...base};
+    if(j.created===false){dispState="none";dispLoaded=false}
+    else {dispState="ok";dispLoaded=true}
+    draw();
+  }catch(e){ if(seq===loadSeq){dispState="error";draw()} }
 }
 window.addEventListener("cb-auth-change",()=>{assign={...base};draw()});
 window.addEventListener("cb-edit-change",()=>{assign={...base};draw()});
@@ -230,12 +247,24 @@ $("saveEdit").onclick=async function(){
     const j=await r.json();
     if(j.ok){base={...assign};say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
+    else if(j.error==="nomonth"){say("Výprava na tento měsíc ještě není vytvořena – obnovte stránku.")}
     else if(j.error==="conflict"){say("Některé pořadí je ten den vypraveno dvakrát – změnu opravte.")}
     else say("Uložení se nepovedlo (je v Apps Scriptu nová verze skriptu?).");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}
   btns.forEach(b=>b.disabled=false);
 };
 
+async function createMonth(btn){
+  const a=auth(); if(!a){return}
+  btn.disabled=true;
+  try{
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"createMonth",token:a.token,month:ym()})});
+    const j=await r.json();
+    if(j.ok){dispState="ok";dispLoaded=true;base={};assign={};draw();say("Výprava na tento měsíc byla vytvořena.")}
+    else if(j.error==="auth"){window.cbAuth.clear(true);btn.disabled=false;draw()}
+    else {btn.disabled=false;btn.textContent="Vytvoření se nepovedlo – zkuste to znovu"}
+  }catch(e){btn.disabled=false;btn.textContent="Spojení se nepovedlo – zkuste to znovu"}
+}
 async function load(){
   if(window.CB_API){
     try{const r=await fetch(window.CB_API+"?action=list");const j=await r.json();if(Array.isArray(j.rows))return j.rows}catch(e){}
