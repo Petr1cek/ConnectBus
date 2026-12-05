@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#1f3154">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Výprava – ConnectBus, a. s.</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo-link" href="index.html" aria-label="ConnectBus – úvodní stránka"><img class="logo" src="logo.png" alt="ConnectBus" width="640" height="169"></a>
+    <div class="right"><nav aria-label="Hlavní navigace"><a href="index.html">Úvod</a><a href="vozovy-park.html">Vozový park</a><a href="vyprava.html" aria-current="page">Výprava</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a></nav><span class="sep" aria-hidden="true"></span><div class="icons"><button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Přepnout na tmavý režim" title="Přepnout na tmavý režim"></button></div></div>
+  </div>
+</header>
+<div class="main"><div class="wrap">
+  <section class="dispatch">
+    <h1 class="page-title">Výprava</h1>
+    <div class="dp-bar">
+      <div class="dp-tabs" id="tabs" role="tablist" aria-label="Provozovna"></div>
+      <div class="dp-date">
+        <button type="button" class="btn dp-nav" id="prev" aria-label="Předchozí den" title="Předchozí den">‹</button>
+        <input type="date" id="day" aria-label="Kalendářní den">
+        <button type="button" class="btn dp-nav" id="next" aria-label="Následující den" title="Následující den">›</button>
+        <button type="button" class="btn" id="today">Dnes</button>
+      </div>
+    </div>
+    <h2 class="dp-title" id="title" aria-live="polite"></h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>Evidenční číslo</th><th>Typ vozidla</th><th>SPZ</th><th>Stav</th><th>Linka</th><th>Poznámka k výpravě</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="empty">Načítám vozový park…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div></div>
+<footer>
+  <div class="wrap">
+    <h2 class="foot-title">Rozcestník</h2>
+    <nav class="foot-nav" aria-label="Rozcestník v patičce"><a href="index.html">Úvod</a><a href="vozovy-park.html">Vozový park</a><a href="vyprava.html">Výprava</a><a href="provozovny.html">Provozovny</a><a href="o-nas.html">O nás</a></nav>
+  </div>
+  <div class="foot-bottom"><div class="wrap"><p>ConnectBus – Vaše cesta, naše starost</p></div></div>
+</footer>
+<script>
+// Výprava: vozy se berou ze seznamu vozového parku (sloupec Provozovna). Zatím je to základ – linky a poznámky ke dni se doplní.
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRVfLDTPvU-ArRWUoXE6uFCG_75DnlF0dqZJmXYOaQPt3lEXQne0fCu9NS3FLg92exwGyucRpri3yqm/pub?gid=358848920&single=true&output=csv";
+function parseCSV(s){
+  const out=[]; let row=[], f="", q=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q){ if(c==='"'){ if(s[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
+    else if(c==='"') q=true;
+    else if(c===","){row.push(f);f=""}
+    else if(c==="\n"){row.push(f);out.push(row);row=[];f=""}
+    else if(c!=="\r") f+=c;
+  }
+  if(f!==""||row.length){row.push(f);out.push(row)}
+  return out;
+}
+const STATES={
+  "provozní":{cls:"s-ok",label:"Provozní"},"odstaven":{cls:"s-off",label:"Odstaven"},
+  "dočasně odstaven":{cls:"s-temp",label:"Dočasně odstaven"},"dosud nezařazen":{cls:"s-new",label:"Dosud nezařazen"},
+  "v dílně":{cls:"s-shop",label:"V dílně"},"muzejní":{cls:"s-museum",label:"Muzejní"}
+};
+const $=id=>document.getElementById(id);
+const tabs=$("tabs"), rows=$("rows"), day=$("day"), title=$("title");
+const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),plate:(r[2]||"").trim(),depot:(r[4]||"").trim(),state:(r[6]||"").trim()});
+let fleet=[], depot="", loaded=false;
+
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parse=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);return m?new Date(+m[1],+m[2]-1,+m[3]):null};
+function cur(){return parse(day.value)||new Date()}
+function shift(n){const d=cur();d.setDate(d.getDate()+n);day.value=iso(d);draw()}
+
+function depots(){
+  const set=new Map();
+  fleet.forEach(v=>{if(v.depot)set.set(v.depot.toLowerCase(),v.depot)});
+  return [...set.values()].sort((a,b)=>a.localeCompare(b,"cs"));
+}
+function drawTabs(){
+  const ds=depots(); tabs.innerHTML="";
+  if(!ds.length){return}
+  if(!ds.includes(depot)) depot=ds[0];
+  ds.forEach(d=>{
+    const b=document.createElement("button"); b.type="button"; b.className="dp-tab"; b.textContent=d;
+    b.setAttribute("role","tab"); b.setAttribute("aria-selected",d===depot);
+    b.onclick=()=>{depot=d;try{sessionStorage.setItem("cb-dp-depot",d)}catch(e){}drawTabs();draw()};
+    tabs.appendChild(b);
+  });
+}
+function draw(){
+  const d=cur();
+  const dn=d.toLocaleDateString("cs-CZ",{weekday:"long",day:"numeric",month:"numeric",year:"numeric"});
+  title.textContent=(depot?depot+" – ":"")+dn;
+  if(!loaded) return;
+  rows.innerHTML="";
+  const list=fleet.filter(v=>v.depot.toLowerCase()===depot.toLowerCase())
+    .sort((a,b)=>a.no.localeCompare(b.no,"cs",{numeric:true}));
+  if(!list.length){rows.innerHTML='<tr><td colspan="6" class="empty">Pro tuto provozovnu zatím nejsou žádná vozidla.</td></tr>';return}
+  list.forEach(v=>{
+    const tr=document.createElement("tr");
+    [v.no,v.type,v.plate,v.state,"",""].forEach((val,i)=>{
+      const td=document.createElement("td");
+      if(!val){td.textContent="–";td.className="empty"}
+      else if(i===0){td.className="num";td.textContent=val}
+      else if(i===3){
+        const st=STATES[val.toLowerCase()], s=document.createElement("span");
+        s.className="tag "+(st?st.cls:"s-other"); s.textContent=st?st.label:val; td.appendChild(s);
+      } else td.textContent=val;
+      tr.appendChild(td);
+    });
+    rows.appendChild(tr);
+  });
+}
+async function load(){
+  if(window.CB_API){
+    try{const r=await fetch(window.CB_API+"?action=list");const j=await r.json();if(Array.isArray(j.rows))return j.rows}catch(e){}
+  }
+  const r=await fetch(SHEET_CSV_URL); if(!r.ok) throw 0;
+  return parseCSV(await r.text()).slice(1);
+}
+day.value=iso(new Date());
+try{depot=sessionStorage.getItem("cb-dp-depot")||""}catch(e){}
+$("prev").onclick=()=>shift(-1); $("next").onclick=()=>shift(1);
+$("today").onclick=()=>{day.value=iso(new Date());draw()};
+day.addEventListener("change",()=>{if(!parse(day.value))day.value=iso(new Date());draw()});
+draw();
+load().then(r=>{
+  fleet=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
+  loaded=true; drawTabs(); draw();
+}).catch(()=>{rows.innerHTML='<tr><td colspan="6" class="empty">Vozový park se nepodařilo načíst.</td></tr>'});
+</script>
+</body>
+</html>

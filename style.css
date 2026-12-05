@@ -163,3 +163,16 @@ header.top nav a:first-child{margin-left:0}
 .card-edit textarea{resize:vertical;line-height:1.4}
 .card-edit input:focus-visible,.card-edit textarea:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
 .card-row .del{flex:none}
+
+/* výprava */
+.dp-bar{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;margin:0 0 16px}
+.dp-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.dp-tab{font:700 .92rem Montserrat,system-ui,sans-serif;color:var(--ink);background:var(--surface);border:2px solid var(--line);border-radius:999px;padding:8px 18px;cursor:pointer}
+.dp-tab:hover{border-color:var(--yellow)}
+.dp-tab[aria-selected="true"]{background:var(--yellow);border-color:var(--yellow);color:#1f3154}
+.dp-tab:focus-visible,.dp-date input:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.dp-date{display:flex;gap:8px;align-items:center}
+.dp-date input{font:600 .92rem Montserrat,system-ui,sans-serif;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.btn.dp-nav{padding:7px 13px;font-size:1.1rem;line-height:1}
+.dp-title{font-size:1.25rem;margin:0 0 12px;text-transform:capitalize}
+@media (max-width:480px){header.top nav{gap:0;justify-content:space-between}header.top nav a{font-size:.8rem}}
