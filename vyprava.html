@@ -137,9 +137,9 @@ function draw(){
     else if(dispState==="error") box.appendChild(el("p",null,"Výpravu se nepodařilo načíst."));
     else {
       const nm=MONTHS[month].toLowerCase()+" "+year;
-      box.appendChild(el("p",null,"Výprava na "+nm+" ještě nebyla vytvořena."));
+      box.appendChild(el("p",null,"Výprava na "+nm+" pro provozovnu "+depot+" ještě nebyla vytvořena."));
       if(auth()&&window.cbAuth.editing()){
-        const b=el("button","btn primary","Vytvořit výpravu na "+nm); b.type="button"; b.onclick=()=>createMonth(b);
+        const b=el("button","btn primary","Vytvořit výpravu na "+nm+" ("+depot+")"); b.type="button"; b.onclick=()=>createMonth(b);
         box.appendChild(b);
       } else if(auth()) box.appendChild(el("p","hint","Pro vytvoření zapněte editaci ikonou tužky v hlavičce."));
     }
@@ -258,9 +258,9 @@ async function createMonth(btn){
   const a=auth(); if(!a){return}
   btn.disabled=true;
   try{
-    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"createMonth",token:a.token,month:ym()})});
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"createMonth",token:a.token,month:ym(),depot:depot})});
     const j=await r.json();
-    if(j.ok){dispState="ok";dispLoaded=true;base={};assign={};draw();say("Výprava na tento měsíc byla vytvořena.")}
+    if(j.ok){dispState="ok";dispLoaded=true;base={};assign={};draw();say("Výprava na tento měsíc byla vytvořena pro provozovnu "+depot+".")}
     else if(j.error==="auth"){window.cbAuth.clear(true);btn.disabled=false;draw()}
     else {btn.disabled=false;btn.textContent="Vytvoření se nepovedlo – zkuste to znovu"}
   }catch(e){btn.disabled=false;btn.textContent="Spojení se nepovedlo – zkuste to znovu"}
