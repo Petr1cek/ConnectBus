@@ -73,7 +73,7 @@ const STATES={
 const KEYS=["type","no","plate","year","depot","paint","state","gearbox","note"];
 const NAMES=["Typ vozidla","Evidenční číslo","SPZ","Rok výroby","Provozovna","Nátěr","Stav","Převodovka","Poznámky"];
 const toObj=r=>({type:r[0]||"",no:r[1]||"",plate:r[2]||"",year:r[3]||"",depot:r[4]||"",paint:r[5]||"",state:(r[6]||"").trim(),gearbox:r[7]||"",note:r[8]||""});
-let list=[], loaded=false, editing=false, draft=[];
+let list=[], loaded=false, editing=false, draft=[], depotNames=[];
 
 function render(l){
   rows.innerHTML="";
@@ -105,6 +105,13 @@ async function load(){
   const r=await fetch(SHEET_CSV_URL); if(!r.ok) throw 0;
   return parseCSV(await r.text()).slice(1);
 }
+// seznam provozoven pro výběr ve sloupci Provozovna (z karty Provozovny)
+if(window.CB_API){
+  fetch(window.CB_API+"?action=depots").then(r=>r.json()).then(j=>{
+    if(Array.isArray(j.rows)) depotNames=j.rows.map(x=>String(x[0]||"").trim()).filter(Boolean);
+    if(editing){const keep=draft;renderEdit()}
+  }).catch(()=>{});
+}
 load().then(r=>{
   list=r.filter(x=>x.some(c=>String(c).trim())).map(toObj);
   loaded=true; render(list);
@@ -129,7 +136,16 @@ function renderEdit(){
     KEYS.forEach((k,i)=>{
       const td=document.createElement("td"); if(i===1)td.className="num";
       let el;
-      if(k==="state"){
+      if(k==="depot"&&depotNames.length){
+        el=document.createElement("select");
+        const opts=[""].concat(depotNames);
+        const cur=(v.depot||"").trim();
+        if(cur&&!depotNames.some(n=>n.toLowerCase()===cur.toLowerCase())) opts.push(cur);
+        opts.forEach(o=>{const op=document.createElement("option");op.value=o;
+          op.textContent=o?(depotNames.some(n=>n.toLowerCase()===o.toLowerCase())?o:o+" (není v Provozovnách)"):"–";el.appendChild(op)});
+        const m=depotNames.find(n=>n.toLowerCase()===cur.toLowerCase());
+        el.value=m||cur;
+      } else if(k==="state"){
         el=document.createElement("select");
         const opts=[""].concat(Object.values(STATES).map(s=>s.label));
         if(v.state&&!STATES[v.state.toLowerCase()]) opts.push(v.state);
@@ -181,6 +197,7 @@ $("saveEdit").onclick=async function(){
     const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"save",token:a.token,rows:clean.map(v=>KEYS.map(k=>String(v[k]||"").trim()))})});
     const j=await r.json();
     if(j.ok){list=clean.map(v=>({...v,state:(v.state||"").trim()}));draft=list.map(v=>({...v}));renderEdit();say("Změny byly uloženy.")}
+    else if(j.error==="depot"){say("Některá provozovna není uvedená na kartě Provozovny – vyberte ji ze seznamu.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
     else say("Uložení se nepovedlo.");
   }catch(e){say("Spojení se nepovedlo, zkuste to znovu.")}

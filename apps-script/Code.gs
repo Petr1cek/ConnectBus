@@ -150,6 +150,13 @@ function save_(d){
   lock.waitLock(10000);
   try {
     const sh = sheet_(), last = sh.getLastRow();
+    // provozovna smí být jen z listu Provozovny (hodnoty, které už v tabulce jsou, zůstávají povolené)
+    const dep = depotSheet_(), dn = dep.getLastRow();
+    const ok = {};
+    if (dn > 1) dep.getRange(2, 1, dn - 1, 1).getDisplayValues().forEach(r => { ok[String(r[0]).trim().toLowerCase()] = true; });
+    if (last > 1) sh.getRange(2, 5, last - 1, 1).getDisplayValues().forEach(r => { ok[String(r[0]).trim().toLowerCase()] = true; });
+    ok[""] = true;
+    if (rows.some(r => !ok[String(r[4]).trim().toLowerCase()])) return json_({ error: "depot" });
     if (last > 1) sh.getRange(2, 1, last - 1, COLS).clearContent();
     if (rows.length){
       const rg = sh.getRange(2, 1, rows.length, COLS);
