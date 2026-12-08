@@ -79,7 +79,7 @@ function ordersEditor(idx){
   const rows=document.createElement("div"); rows.className="ord-rows"; wrap.appendChild(rows);
   d.orders.forEach((o,oi)=>{
     const r=document.createElement("div"); r.className="ord-row";
-    const n=document.createElement("input"); n.type="text"; n.maxLength=40; n.value=o.name; n.placeholder="Název pořadí, např. 370/1";
+    const n=document.createElement("input"); n.type="text"; n.maxLength=40; n.value=o.name; n.placeholder="Název pořadí";
     n.setAttribute("aria-label","Název pořadí "+(oi+1)+", provozovna "+(idx+1));
     n.addEventListener("input",()=>{const c=n.value.replace(/[,()]/g,"");if(c!==n.value)n.value=c;o.name=c});
     n.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addOrder(idx,oi+1)}});
