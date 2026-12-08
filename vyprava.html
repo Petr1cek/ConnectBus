@@ -241,20 +241,32 @@ function openPick(btn,no,n){
   if(!depotOrders().length) pick.appendChild(el("div","none","Pro tuto provozovnu nejsou zadána pořadí (doplňte je v Provozovnách)."));
   else if(!dayOrders.length) pick.appendChild(el("div","none","Pro tento den (" + window.cbOrders.label(code) + ") není žádné pořadí."));
   else if(!avail.length) pick.appendChild(el("div","none","Všechna pořadí jsou ten den vypravena."));
+  const lst=el("div","pick-list"+(avail.length>6?" many":"")); lst.setAttribute("role","presentation");
   avail.forEach(o=>{
     const b=el("button",o===cur?"sel":"",o); b.type="button"; b.setAttribute("role","menuitem");
     b.onclick=()=>{assign[no+"|"+d]=o;draw();focusCell(no,n)};
-    pick.appendChild(b);
+    lst.appendChild(b);
   });
+  pick.appendChild(lst);
   if(cur){
     const x=el("button","clr","Zrušit výpravu"); x.type="button"; x.setAttribute("role","menuitem");
     x.onclick=()=>{delete assign[no+"|"+d];draw();focusCell(no,n)};
     pick.appendChild(x);
   }
-  pick.hidden=false;
+  pick.style.width=avail.length>6?Math.min(480,document.documentElement.clientWidth-16)+"px":"";
+  lst.style.maxHeight=""; pick.hidden=false;
   const r=btn.getBoundingClientRect(), w=pick.offsetWidth, h=pick.offsetHeight;
-  let left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8));
-  let top=r.bottom+6; if(top+h>innerHeight-8) top=Math.max(8,r.top-h-6);
+  const hb=document.querySelector("header.top"), minTop=(hb?hb.getBoundingClientRect().bottom:0)+8;
+  const below=innerHeight-r.bottom-14, above=r.top-minTop-6, over=h-lst.offsetHeight;
+  let top, room;
+  if(h<=below){top=r.bottom+6}
+  else if(h<=above){top=r.top-h-6}
+  else{                                                  // nevejde se: omezit výšku seznamu a nechat v něm posouvat
+    const useBelow=below>=above; room=Math.max(140,useBelow?below:above);
+    lst.style.maxHeight=Math.max(80,room-over)+"px";
+    const hh=pick.offsetHeight; top=useBelow?r.bottom+6:Math.max(minTop,r.top-hh-6);
+  }
+  const left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8));
   pick.style.left=left+"px"; pick.style.top=top+"px";
   const f=pick.querySelector("button"); if(f) f.focus();
 }
@@ -264,7 +276,12 @@ function focusCell(no,n){
 }
 document.addEventListener("click",e=>{if(!pick.hidden&&!pick.contains(e.target)&&!(e.target.closest&&e.target.closest(".cell")))closePick()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!pick.hidden){closePick(true)}});
-window.addEventListener("scroll",()=>closePick(),true);
+window.addEventListener("scroll",e=>{if(!pick.contains(e.target))closePick()},true);
+pick.addEventListener("keydown",e=>{
+  const k={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key]; if(!k) return;
+  const bs=[...pick.querySelectorAll("button")], i=bs.indexOf(document.activeElement); if(i<0) return;
+  e.preventDefault(); bs[(i+k+bs.length)%bs.length].focus();
+});
 
 async function loadDispatch(){
   const seq=++loadSeq; dispLoaded=false; dispState="loading"; base={}; assign={}; say("");
