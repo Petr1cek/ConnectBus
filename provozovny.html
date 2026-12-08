@@ -73,7 +73,7 @@ function render(l){
 }
 function ordersEditor(idx){
   const d=draft[idx], wrap=document.createElement("div"); wrap.className="ord";
-  const h=document.createElement("div"); h.className="ord-h"; h.textContent="Pořadí (kurzy) pro výpravu"; wrap.appendChild(h);
+  const h=document.createElement("div"); h.className="ord-h"; h.textContent="Pořadí"; wrap.appendChild(h);
   const hint=document.createElement("p"); hint.className="ord-hint"; hint.textContent="U každého pořadí vyberte dny, kdy jezdí. Státní svátek se počítá jako neděle.";
   wrap.appendChild(hint);
   const rows=document.createElement("div"); rows.className="ord-rows"; wrap.appendChild(rows);

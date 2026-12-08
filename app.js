@@ -1,6 +1,6 @@
 // Adresa Apps Script webové aplikace pro přihlášení a ukládání (viz apps-script/NAVOD.md). Prázdné = přihlášení vypnuto.
 window.CB_API="https://script.google.com/macros/s/AKfycbyJ7keBjtldtUMM0Wdf4ufYY5QuKE6VhvTQX-9hDFVPefjXsHk2-IO3SbtX9Xhb6BcI/exec";
-// Pořadí (kurzy) provozovny: "XL4, 370/1 (Po-Pá), 370/2 (So Ne)". Bez závorky = jezdí každý den. Státní svátek se počítá jako neděle.
+// Pořadí provozovny: "XL4, 370/1 (Po-Pá), 370/2 (So Ne)". Bez závorky = jezdí každý den. Státní svátek se počítá jako neděle.
 // Staré zápisy (PD) = Po-Pá, (SN) = So Ne a dřívější "Sv" (= Ne) se čtou dál.
 window.cbOrders=(function(){
   var CODES=["po","ut","st","ct","pa","so","ne"], LABELS=["Po","Út","St","Čt","Pá","So","Ne"];
