@@ -1,9 +1,9 @@
 // Adresa Apps Script webové aplikace pro přihlášení a ukládání (viz apps-script/NAVOD.md). Prázdné = přihlášení vypnuto.
 window.CB_API="https://script.google.com/macros/s/AKfycbyJ7keBjtldtUMM0Wdf4ufYY5QuKE6VhvTQX-9hDFVPefjXsHk2-IO3SbtX9Xhb6BcI/exec";
-// Pořadí (kurzy) provozovny: "XL4, 370/1 (Po-Pá), 370/2 (So Ne Sv)". Bez závorky = jezdí každý den. Sv = státní svátek (platí místo dne v týdnu).
-// Staré zápisy (PD) = Po-Pá a (SN) = So Ne Sv se čtou dál.
+// Pořadí (kurzy) provozovny: "XL4, 370/1 (Po-Pá), 370/2 (So Ne)". Bez závorky = jezdí každý den. Státní svátek se počítá jako neděle.
+// Staré zápisy (PD) = Po-Pá, (SN) = So Ne a dřívější "Sv" (= Ne) se čtou dál.
 window.cbOrders=(function(){
-  var CODES=["po","ut","st","ct","pa","so","ne","sv"], LABELS=["Po","Út","St","Čt","Pá","So","Ne","Sv"];
+  var CODES=["po","ut","st","ct","pa","so","ne"], LABELS=["Po","Út","St","Čt","Pá","So","Ne"];
   var strip=function(s){return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"")};
   function splitTop(text){
     var out=[],cur="",dp=0,s=String(text||""),i,ch;
@@ -16,7 +16,8 @@ window.cbOrders=(function(){
   function parseDays(r){
     var t=strip(r).replace(/\s*[-–—]\s*/g,"-"), set={};
     if(/\bpd\b|pracovn|vsedni/.test(t)) [0,1,2,3,4].forEach(function(i){set[CODES[i]]=1});
-    if(/\bsn\b|vikend|svat/.test(t)) [5,6,7].forEach(function(i){set[CODES[i]]=1});
+    if(/\bsn\b|vikend|svat/.test(t)) [5,6].forEach(function(i){set[CODES[i]]=1});
+    t=t.replace(/(^|[^a-z])sv($|[^a-z])/g,"$1ne$2");
     t.split(/[\s,;+\/]+/).forEach(function(tok){
       var m=/^([a-z]{2})-([a-z]{2})$/.exec(tok), a, b, i;
       if(m){a=CODES.indexOf(m[1]);b=CODES.indexOf(m[2]);if(a>=0&&b>=a)for(i=a;i<=b;i++)set[CODES[i]]=1}
@@ -36,7 +37,7 @@ window.cbOrders=(function(){
     var out=[],i=0,j;
     while(i<days.length){
       var a=CODES.indexOf(days[i]); j=i;
-      while(j+1<days.length&&CODES.indexOf(days[j+1])===CODES.indexOf(days[j])+1&&CODES.indexOf(days[j+1])<=6) j++;
+      while(j+1<days.length&&CODES.indexOf(days[j+1])===CODES.indexOf(days[j])+1) j++;
       out.push(j-i>=2?LABELS[a]+"-"+LABELS[CODES.indexOf(days[j])]:days.slice(i,j+1).map(function(c){return LABELS[CODES.indexOf(c)]}).join(" "));
       i=j+1;
     }

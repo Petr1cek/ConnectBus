@@ -272,14 +272,14 @@ function isHoliday_(iso){
   const e=easter_(y), t=Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10)), day=86400000;
   return t===e.getTime()+day || (y>=2016 && t===e.getTime()-2*day);
 }
-// kód dne: po, ut, st, ct, pa, so, ne; státní svátek má vždy kód "sv"
+// kód dne: po, ut, st, ct, pa, so, ne; státní svátek se počítá jako neděle
 function dayCode_(iso){
-  if(isHoliday_(iso)) return "sv";
+  if(isHoliday_(iso)) return "ne";
   const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
   return ["ne","po","ut","st","ct","pa","so"][w];
 }
-// pořadí ve tvaru "XL4, 370/1 (Po-Pá), 370/2 (So Ne Sv)"; bez závorky = každý den; starší (PD) = Po-Pá, (SN) = So Ne Sv
-const DAY_CODES_ = ["po","ut","st","ct","pa","so","ne","sv"];
+// pořadí ve tvaru "XL4, 370/1 (Po-Pá), 370/2 (So Ne)"; bez závorky = každý den; starší (PD) = Po-Pá, (SN) = So Ne, dřívější Sv = Ne
+const DAY_CODES_ = ["po","ut","st","ct","pa","so","ne"];
 function splitTop_(text){
   const out=[]; let cur="", dp=0; const s=String(text||"");
   for(let i=0;i<s.length;i++){ const ch=s.charAt(i);
@@ -289,9 +289,10 @@ function splitTop_(text){
   return out.map(x=>x.trim()).filter(Boolean);
 }
 function parseDays_(r){
-  const t=String(r).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s*[-–—]\s*/g,"-"), set={};
+  let t=String(r).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s*[-–—]\s*/g,"-"), set={};
   if(/\bpd\b|pracovn|vsedni/.test(t)) [0,1,2,3,4].forEach(i=>{set[DAY_CODES_[i]]=1});
-  if(/\bsn\b|vikend|svat/.test(t)) [5,6,7].forEach(i=>{set[DAY_CODES_[i]]=1});
+  if(/\bsn\b|vikend|svat/.test(t)) [5,6].forEach(i=>{set[DAY_CODES_[i]]=1});
+  t=t.replace(/(^|[^a-z])sv($|[^a-z])/g,"$1ne$2");
   t.split(/[\s,;+\/]+/).forEach(tok=>{
     const m=/^([a-z]{2})-([a-z]{2})$/.exec(tok);
     if(m){const a=DAY_CODES_.indexOf(m[1]), b=DAY_CODES_.indexOf(m[2]); if(a>=0&&b>=a) for(let i=a;i<=b;i++) set[DAY_CODES_[i]]=1}

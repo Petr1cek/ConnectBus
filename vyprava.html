@@ -90,9 +90,9 @@ function holidayName_(iso){
   return "";
 }
 const isHoliday_=iso=>!!holidayName_(iso);
-// kód dne: po, ut, st, ct, pa, so, ne; státní svátek má vždy kód "sv"
+// kód dne: po, ut, st, ct, pa, so, ne; státní svátek se počítá jako neděle
 function dayCode_(iso){
-  if(isHoliday_(iso)) return "sv";
+  if(isHoliday_(iso)) return "ne";
   const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
   return ["ne","po","ut","st","ct","pa","so"][w];
 }
