@@ -90,20 +90,13 @@ function holidayName_(iso){
   return "";
 }
 const isHoliday_=iso=>!!holidayName_(iso);
-// druh dne: "off" = sobota, neděle, svátek; "work" = pracovní den
-function dayKind_(iso){
+// kód dne: po, ut, st, ct, pa, so, ne; státní svátek má vždy kód "sv"
+function dayCode_(iso){
+  if(isHoliday_(iso)) return "sv";
   const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
-  return (w===0||w===6||isHoliday_(iso))?"off":"work";
+  return ["ne","po","ut","st","ct","pa","so"][w];
 }
-// pořadí ve tvaru "XL4, 370/1 (pracovní), 370/2 (víkend/svátek)"
-function parseOrders_(text){
-  return String(text||"").split(",").map(s=>s.trim()).filter(Boolean).map(tok=>{
-    const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim(), r=m?m[2].toLowerCase():"";
-    let kind="all";
-    if(/(^|[^a-z])sn($|[^a-z])|víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/(^|[^a-z])pd($|[^a-z])|pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
-    return {name:name,kind:kind};
-  }).filter(o=>o.name);
-}
+const parseOrders_=t=>window.cbOrders.parse(t);   // [{name,days}] (days = null: každý den)
 const toObj=r=>({type:(r[0]||"").trim(),no:(r[1]||"").trim(),depot:(r[4]||"").trim()});
 const MONTHS=["Leden","Únor","Březen","Duben","Květen","Červen","Červenec","Srpen","Září","Říjen","Listopad","Prosinec"];
 const WD=["ne","po","út","st","čt","pá","so"];
@@ -153,7 +146,7 @@ function drawTabs(){
   });
 }
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
-const depotOrders=()=>orders[depot.toLowerCase()]||[];   // [{name,kind}]
+const depotOrders=()=>orders[depot.toLowerCase()]||[];   // [{name,days}]
 
 function draw(){
   closePick();
@@ -241,12 +234,12 @@ function openPick(btn,no,n){
   closePick(); openCell=btn;
   const d=iso(n), cur=assign[no+"|"+d]||"";
   const used=new Set(Object.keys(assign).filter(k=>k.endsWith("|"+d)&&k!==no+"|"+d).map(k=>assign[k]));
-  const kind=dayKind_(d);
-  const dayOrders=depotOrders().filter(o=>o.kind==="all"||o.kind===kind||o.name===cur).map(o=>o.name);
+  const code=dayCode_(d);
+  const dayOrders=depotOrders().filter(o=>window.cbOrders.allows(o,code)||o.name===cur).map(o=>o.name);
   const avail=dayOrders.filter(o=>o===cur||!used.has(o));
   pick.appendChild(el("div","pick-h","Vůz "+no+" – "+n+". "+(month+1)+"."));
   if(!depotOrders().length) pick.appendChild(el("div","none","Pro tuto provozovnu nejsou zadána pořadí (doplňte je v Provozovnách)."));
-  else if(!dayOrders.length) pick.appendChild(el("div","none","Pro tento den (" + (kind==="off"?"SN":"PD") + ") není žádné pořadí."));
+  else if(!dayOrders.length) pick.appendChild(el("div","none","Pro tento den (" + window.cbOrders.label(code) + ") není žádné pořadí."));
   else if(!avail.length) pick.appendChild(el("div","none","Všechna pořadí jsou ten den vypravena."));
   avail.forEach(o=>{
     const b=el("button",o===cur?"sel":"",o); b.type="button"; b.setAttribute("role","menuitem");

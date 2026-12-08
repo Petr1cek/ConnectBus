@@ -1,5 +1,54 @@
 // Adresa Apps Script webové aplikace pro přihlášení a ukládání (viz apps-script/NAVOD.md). Prázdné = přihlášení vypnuto.
 window.CB_API="https://script.google.com/macros/s/AKfycbyJ7keBjtldtUMM0Wdf4ufYY5QuKE6VhvTQX-9hDFVPefjXsHk2-IO3SbtX9Xhb6BcI/exec";
+// Pořadí (kurzy) provozovny: "XL4, 370/1 (Po-Pá), 370/2 (So Ne Sv)". Bez závorky = jezdí každý den. Sv = státní svátek (platí místo dne v týdnu).
+// Staré zápisy (PD) = Po-Pá a (SN) = So Ne Sv se čtou dál.
+window.cbOrders=(function(){
+  var CODES=["po","ut","st","ct","pa","so","ne","sv"], LABELS=["Po","Út","St","Čt","Pá","So","Ne","Sv"];
+  var strip=function(s){return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"")};
+  function splitTop(text){
+    var out=[],cur="",dp=0,s=String(text||""),i,ch;
+    for(i=0;i<s.length;i++){ch=s.charAt(i);
+      if(ch==="(")dp++;else if(ch===")")dp=Math.max(0,dp-1);
+      if(ch===","&&dp===0){out.push(cur);cur=""}else cur+=ch}
+    out.push(cur);
+    return out.map(function(x){return x.trim()}).filter(Boolean);
+  }
+  function parseDays(r){
+    var t=strip(r).replace(/\s*[-–—]\s*/g,"-"), set={};
+    if(/\bpd\b|pracovn|vsedni/.test(t)) [0,1,2,3,4].forEach(function(i){set[CODES[i]]=1});
+    if(/\bsn\b|vikend|svat/.test(t)) [5,6,7].forEach(function(i){set[CODES[i]]=1});
+    t.split(/[\s,;+\/]+/).forEach(function(tok){
+      var m=/^([a-z]{2})-([a-z]{2})$/.exec(tok), a, b, i;
+      if(m){a=CODES.indexOf(m[1]);b=CODES.indexOf(m[2]);if(a>=0&&b>=a)for(i=a;i<=b;i++)set[CODES[i]]=1}
+      else if(CODES.indexOf(tok)>=0) set[tok]=1;
+    });
+    var days=CODES.filter(function(c){return set[c]});
+    return (days.length&&days.length<CODES.length)?days:null;      // null = každý den
+  }
+  function parse(text){
+    return splitTop(text).map(function(tok){
+      var m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim();
+      return {name:name,days:m?parseDays(m[2]):null};
+    }).filter(function(o){return o.name});
+  }
+  function daysText(days){
+    if(!days||days.length>=CODES.length) return "";
+    var out=[],i=0,j;
+    while(i<days.length){
+      var a=CODES.indexOf(days[i]); j=i;
+      while(j+1<days.length&&CODES.indexOf(days[j+1])===CODES.indexOf(days[j])+1&&CODES.indexOf(days[j+1])<=6) j++;
+      out.push(j-i>=2?LABELS[a]+"-"+LABELS[CODES.indexOf(days[j])]:days.slice(i,j+1).map(function(c){return LABELS[CODES.indexOf(c)]}).join(" "));
+      i=j+1;
+    }
+    return out.join(" ");
+  }
+  function serialize(list){
+    return list.map(function(o){var d=daysText(o.days);return o.name+(d?" ("+d+")":"")}).join(", ");
+  }
+  return {CODES:CODES,LABELS:LABELS,parse:parse,serialize:serialize,daysText:daysText,
+    allows:function(o,code){return !o.days||o.days.indexOf(code)>=0},
+    label:function(code){return LABELS[CODES.indexOf(code)]}};
+})();
 try{if(localStorage.getItem("cb-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}
 document.addEventListener("DOMContentLoaded",function(){
   const root=document.documentElement, tb=document.getElementById("theme");

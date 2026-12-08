@@ -223,6 +223,22 @@ header.top nav a:first-child{margin-left:0}
 .pick button:hover,.pick button:focus-visible{background:rgba(246,182,0,.28);outline:none}
 .pick button.sel{background:var(--yellow);color:#1f3154}
 .pick button.clr{font-weight:600;color:var(--muted);border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:2px}
+.ord{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.ord-h{font-weight:800;font-size:.95rem}
+.ord-hint{margin:0;font-size:.8rem;font-weight:500;color:var(--muted)}
+.ord-rows{display:flex;flex-direction:column;gap:6px}
+.ord-row{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.ord-top{display:flex;gap:8px;align-items:center}
+.card-edit .ord-row input[type=text]{flex:1;width:auto;font-size:.92rem;font-weight:600;padding:6px 9px}
+.ord-days{display:flex;gap:4px}
+.ord-days .chip{flex:1}
+.chip{position:relative;display:inline-flex;cursor:pointer}
+.card-edit .chip input{position:absolute;opacity:0;width:100%;height:100%;margin:0;padding:0;border:0;cursor:pointer}
+.chip span{flex:1;min-width:0;text-align:center;font:700 .78rem Montserrat,sans-serif;padding:7px 4px;border:1px solid var(--line);border-radius:6px;color:var(--muted);background:var(--bg);user-select:none}
+.chip input:checked+span{background:var(--yellow);border-color:var(--yellow);color:#1f3154}
+.chip input:focus-visible+span{outline:3px solid var(--yellow);outline-offset:2px}
+.ord-row .del{width:30px;height:30px;font-size:.85rem;flex:none}
+.ord-add{align-self:flex-start}
 .card-lab{display:flex;flex-direction:column;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted)}
 .card-edit .card-lab input{font-size:.92rem;font-weight:500}
 .empty-msg p{margin:0 0 12px}

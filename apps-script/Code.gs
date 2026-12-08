@@ -174,7 +174,7 @@ function saveDepots_(d){
   const rows = d.rows.map(r => [
     String((r && r[0]) == null ? "" : r[0]).slice(0, 100),
     String((r && r[1]) == null ? "" : r[1]).slice(0, 1000),
-    String((r && r[2]) == null ? "" : r[2]).slice(0, 200)
+    String((r && r[2]) == null ? "" : r[2]).slice(0, 4000)
   ]);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -217,7 +217,7 @@ function saveDispatch_(d){
     if (date.indexOf(month) !== 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !no) return json_({ error: "bad" });
     const def = allowed.find(o => o.name === ord);
     if (!def) return json_({ error: "bad" });
-    if (!existing[date + "|" + no + "|" + ord] && def.kind !== "all" && def.kind !== dayKind_(date)) return json_({ error: "day" });
+    if (!existing[date + "|" + no + "|" + ord] && def.days && def.days.indexOf(dayCode_(date)) < 0) return json_({ error: "day" });
     if (seenOrder[date + "|" + ord] || seenCar[date + "|" + no]) return json_({ error: "conflict" });
     seenOrder[date + "|" + ord] = seenCar[date + "|" + no] = true;
     clean.push([depot, date, no, ord]);
@@ -272,17 +272,37 @@ function isHoliday_(iso){
   const e=easter_(y), t=Date.UTC(y,+iso.slice(5,7)-1,+iso.slice(8,10)), day=86400000;
   return t===e.getTime()+day || (y>=2016 && t===e.getTime()-2*day);
 }
-// druh dne: "off" = sobota, neděle, svátek; "work" = pracovní den
-function dayKind_(iso){
+// kód dne: po, ut, st, ct, pa, so, ne; státní svátek má vždy kód "sv"
+function dayCode_(iso){
+  if(isHoliday_(iso)) return "sv";
   const w=new Date(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))).getUTCDay();
-  return (w===0||w===6||isHoliday_(iso))?"off":"work";
+  return ["ne","po","ut","st","ct","pa","so"][w];
 }
-// pořadí ve tvaru "XL4, 370/1 (pracovní), 370/2 (víkend/svátek)"
+// pořadí ve tvaru "XL4, 370/1 (Po-Pá), 370/2 (So Ne Sv)"; bez závorky = každý den; starší (PD) = Po-Pá, (SN) = So Ne Sv
+const DAY_CODES_ = ["po","ut","st","ct","pa","so","ne","sv"];
+function splitTop_(text){
+  const out=[]; let cur="", dp=0; const s=String(text||"");
+  for(let i=0;i<s.length;i++){ const ch=s.charAt(i);
+    if(ch==="(") dp++; else if(ch===")") dp=Math.max(0,dp-1);
+    if(ch===","&&dp===0){out.push(cur);cur=""} else cur+=ch }
+  out.push(cur);
+  return out.map(x=>x.trim()).filter(Boolean);
+}
+function parseDays_(r){
+  const t=String(r).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s*[-–—]\s*/g,"-"), set={};
+  if(/\bpd\b|pracovn|vsedni/.test(t)) [0,1,2,3,4].forEach(i=>{set[DAY_CODES_[i]]=1});
+  if(/\bsn\b|vikend|svat/.test(t)) [5,6,7].forEach(i=>{set[DAY_CODES_[i]]=1});
+  t.split(/[\s,;+\/]+/).forEach(tok=>{
+    const m=/^([a-z]{2})-([a-z]{2})$/.exec(tok);
+    if(m){const a=DAY_CODES_.indexOf(m[1]), b=DAY_CODES_.indexOf(m[2]); if(a>=0&&b>=a) for(let i=a;i<=b;i++) set[DAY_CODES_[i]]=1}
+    else if(DAY_CODES_.indexOf(tok)>=0) set[tok]=1;
+  });
+  const days=DAY_CODES_.filter(c=>set[c]);
+  return (days.length&&days.length<DAY_CODES_.length)?days:null;     // null = každý den
+}
 function parseOrders_(text){
-  return String(text||"").split(",").map(s=>s.trim()).filter(Boolean).map(tok=>{
-    const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim(), r=m?m[2].toLowerCase():"";
-    let kind="all";
-    if(/(^|[^a-z])sn($|[^a-z])|víkend|vikend|svát|svat/.test(r)) kind="off"; else if(/(^|[^a-z])pd($|[^a-z])|pracovn|všední|vsedni|po\s*[-–]\s*pá|po\s*[-–]\s*pa/.test(r)) kind="work";
-    return {name:name,kind:kind};
+  return splitTop_(text).map(tok=>{
+    const m=/^(.*?)\s*\((.*)\)\s*$/.exec(tok), name=(m?m[1]:tok).trim();
+    return {name:name,days:m?parseDays_(m[2]):null};
   }).filter(o=>o.name);
 }

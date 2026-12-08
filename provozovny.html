@@ -51,8 +51,9 @@
 const $=id=>document.getElementById(id);
 const box=$("cards"), bar=$("editbar"), emsg=$("editmsg"), notice=$("notice");
 let list=[], loaded=false, settled=false, editing=false, draft=[], warned=false;
-const toObj=r=>({name:String(r[0]||"").trim(),text:String(r[1]||""),orders:String(r[2]||"")});
-const clone=l=>l.map(v=>({...v}));
+const CO=()=>window.cbOrders, ALL=()=>CO().CODES.slice();
+const toObj=r=>({name:String(r[0]||"").trim(),text:String(r[1]||""),orders:CO().parse(r[2]).map(o=>({name:o.name,days:o.days||ALL()}))});
+const clone=l=>JSON.parse(JSON.stringify(l));
 const auth=()=>window.cbAuth&&window.cbAuth.get();
 const wantEdit=()=>!!auth()&&window.cbAuth.editing();
 const dirty=()=>editing&&JSON.stringify(draft)!==JSON.stringify(list);
@@ -69,6 +70,45 @@ function render(l){
     d.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).forEach(s=>{const p=document.createElement("p");p.textContent=s;a.appendChild(p)});
     box.appendChild(a);
   });
+}
+function ordersEditor(idx){
+  const d=draft[idx], wrap=document.createElement("div"); wrap.className="ord";
+  const h=document.createElement("div"); h.className="ord-h"; h.textContent="Pořadí (kurzy) pro výpravu"; wrap.appendChild(h);
+  const hint=document.createElement("p"); hint.className="ord-hint"; hint.textContent="U každého pořadí vyberte dny, kdy jezdí. Sv = státní svátek (platí místo dne v týdnu).";
+  wrap.appendChild(hint);
+  const rows=document.createElement("div"); rows.className="ord-rows"; wrap.appendChild(rows);
+  d.orders.forEach((o,oi)=>{
+    const r=document.createElement("div"); r.className="ord-row";
+    const n=document.createElement("input"); n.type="text"; n.maxLength=40; n.value=o.name; n.placeholder="Název pořadí, např. 370/1";
+    n.setAttribute("aria-label","Název pořadí "+(oi+1)+", provozovna "+(idx+1));
+    n.addEventListener("input",()=>{const c=n.value.replace(/[,()]/g,"");if(c!==n.value)n.value=c;o.name=c});
+    n.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addOrder(idx,oi+1)}});
+    const days=document.createElement("div"); days.className="ord-days"; days.setAttribute("role","group"); days.setAttribute("aria-label","Dny jízdy");
+    CO().CODES.forEach((c,ci)=>{
+      const l=document.createElement("label"); l.className="chip";
+      const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=o.days.indexOf(c)>=0;
+      cb.addEventListener("change",()=>{o.days=CO().CODES.filter(x=>x===c?cb.checked:o.days.indexOf(x)>=0)});
+      const sp=document.createElement("span"); sp.textContent=CO().LABELS[ci];
+      l.appendChild(cb); l.appendChild(sp); days.appendChild(l);
+    });
+    const del=document.createElement("button"); del.type="button"; del.className="del"; del.textContent="✕";
+    del.title="Smazat pořadí"; del.setAttribute("aria-label","Smazat pořadí "+(o.name||(oi+1)));
+    del.onclick=()=>{d.orders.splice(oi,1); renderEdit(); focusOrder(idx,Math.max(0,oi-1))};
+    const top=document.createElement("div"); top.className="ord-top"; top.appendChild(n); top.appendChild(del);
+    r.appendChild(top); r.appendChild(days); rows.appendChild(r);
+  });
+  const add=document.createElement("button"); add.type="button"; add.className="btn ord-add"; add.textContent="+ Přidat pořadí";
+  add.onclick=()=>addOrder(idx,d.orders.length); wrap.appendChild(add);
+  return wrap;
+}
+function focusOrder(idx,oi){
+  const c=box.children[idx]; if(!c) return;
+  const i=c.querySelectorAll(".ord-row input[type=text]")[oi]; if(i) i.focus();
+}
+function addOrder(idx,at){
+  const d=draft[idx], prev=d.orders[at-1];
+  d.orders.splice(at,0,{name:"",days:prev?prev.days.slice():ALL()});     // nové pořadí převezme dny předchozího
+  renderEdit(); focusOrder(idx,at);
 }
 function renderEdit(){
   box.innerHTML=""; box.classList.add("editing");
@@ -87,10 +127,7 @@ function renderEdit(){
     row.appendChild(n); row.appendChild(del);
     const tx=document.createElement("textarea"); tx.rows=4; tx.maxLength=1000; tx.value=d.text; tx.placeholder="Krátký text (každý řádek se zobrazí zvlášť)";
     tx.setAttribute("aria-label","Krátký text, "+(idx+1)); tx.addEventListener("input",()=>{draft[idx].text=tx.value});
-    const lab=document.createElement("label"); lab.className="card-lab"; lab.textContent="Pořadí pro výpravu (oddělená čárkou; omezení dne se píše do závorky: (PD) pracovní den, (SN) sobota, neděle a svátek)";
-    const od=document.createElement("input"); od.type="text"; od.maxLength=200; od.value=d.orders||""; od.placeholder="např. XL4, 370/1 (PD), 370/2 (SN)";
-    od.addEventListener("input",()=>{draft[idx].orders=od.value}); lab.appendChild(od);
-    a.appendChild(row); a.appendChild(tx); a.appendChild(lab); box.appendChild(a);
+    a.appendChild(row); a.appendChild(tx); a.appendChild(ordersEditor(idx)); box.appendChild(a);
   });
 }
 function enterEdit(){
@@ -104,17 +141,25 @@ function sync(){
     else if(settled&&!warned){warned=true;flash("Editace provozoven zatím není dostupná – data se nenačetla (zkontrolujte, zda je v Apps Scriptu nová verze skriptu).")}
   } else if(editing) exitEdit();
 }
-$("addRow").onclick=()=>{draft.push({name:"",text:"",orders:""});renderEdit();const l=box.lastElementChild.querySelector("input");if(l)l.focus()};
+$("addRow").onclick=()=>{draft.push({name:"",text:"",orders:[]});renderEdit();const l=box.lastElementChild.querySelector("input");if(l)l.focus()};
 $("cancelEdit").onclick=()=>{
   if(dirty()&&!confirm("Zahodit neuložené změny?")) return;
   draft=clone(list); renderEdit(); say("Změny zahozeny.");
 };
 $("saveEdit").onclick=async function(){
   const a=auth(); if(!a){say("Přihlášení vypršelo, přihlaste se znovu.");return}
-  const clean=draft.map(d=>({name:d.name.trim(),text:d.text.trim(),orders:(d.orders||"").split(",").map(x=>x.trim()).filter(Boolean).join(", ")})).filter(d=>d.name||d.text||d.orders);
+  const clean=draft.map(d=>({name:d.name.trim(),text:d.text.trim(),orders:d.orders.map(o=>({name:o.name.trim(),days:o.days.slice()})).filter(o=>o.name)})).filter(d=>d.name||d.text||d.orders.length);
+  for(const d of clean){
+    const seen={}, nm=d.name||"(bez názvu)";
+    for(const o of d.orders){
+      if(!o.days.length){say("Provozovna „"+nm+"“: pořadí „"+o.name+"“ nemá vybraný žádný den.");return}
+      if(seen[o.name.toLowerCase()]){say("Provozovna „"+nm+"“: pořadí „"+o.name+"“ je zadané dvakrát.");return}
+      seen[o.name.toLowerCase()]=1;
+    }
+  }
   const btns=bar.querySelectorAll("button"); btns.forEach(b=>b.disabled=true); say("Ukládám…");
   try{
-    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text,d.orders])})});
+    const r=await fetch(window.CB_API,{method:"POST",body:JSON.stringify({action:"saveDepots",token:a.token,rows:clean.map(d=>[d.name,d.text,CO().serialize(d.orders)])})});
     const j=await r.json();
     if(j.ok){list=clean;draft=clone(list);renderEdit();say("Změny byly uloženy.")}
     else if(j.error==="auth"){window.cbAuth.clear(true);say("Přihlášení vypršelo – klikněte na ikonu přihlášení vpravo nahoře a uložte znovu.")}
